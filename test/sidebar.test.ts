@@ -19,6 +19,8 @@ test.each([false, true])(
     }> = [];
     let notifySecondGroupingSave: (() => void) | undefined;
     const toasts: string[] = [];
+    let selectedAction: string | undefined;
+    let details: { title: string; message: string } | undefined;
     const color = "#ffffff";
     const dispose = plugin.setup({
       location: { directory: "/project" },
@@ -92,8 +94,11 @@ test.each([false, true])(
           };
         },
         dialog: {
-          select: async () => undefined,
-          confirm: async () => undefined,
+          select: async () => selectedAction,
+          confirm: async (input) => {
+            details = input;
+            return undefined;
+          },
         },
         toast: {
           show: ({ message }) => {
@@ -183,6 +188,10 @@ test.each([false, true])(
       expect(ui.captureCharFrame()).not.toContain("global-skill");
       expect(ui.captureCharFrame()).not.toContain("unknown-skill");
       if (withStorage) expect(saved.grouping?.hideInactive).toBe(true);
+      selectedAction = "details";
+      await clickText("local-skill");
+      expect(details?.title).toBe("local-skill");
+      expect(details?.message).toContain("Path: /project/local/SKILL.md");
     } finally {
       await ui.dispose();
       dispose();
