@@ -8,7 +8,7 @@ import {
 } from "../src/estimate";
 import { deriveUsage, skillNameFromInput } from "../src/usage";
 import { contextLimitFor, lastAssistantModel } from "../src/context";
-import { buildGroups, normalizeSkills } from "../src/skills";
+import { buildGroups, extractSkillList, normalizeSkills } from "../src/skills";
 
 const HOME = "/Users/me";
 const PROJECT = "/Users/me/code/app";
@@ -346,5 +346,17 @@ describe("buildGroups", () => {
       "alpha",
       "unused",
     ]);
+  });
+});
+
+describe("extractSkillList", () => {
+  test("extracts arrays from both response.data and response.data.data", () => {
+    const direct = [{ name: "a" }];
+    const wrapped = [{ name: "b" }];
+    expect(extractSkillList({ data: direct })).toEqual(direct);
+    expect(extractSkillList({ data: { data: wrapped } })).toEqual(wrapped);
+    expect(extractSkillList({ data: {} })).toEqual([]);
+    expect(extractSkillList(null)).toEqual([]);
+    expect(extractSkillList(undefined)).toEqual([]);
   });
 });

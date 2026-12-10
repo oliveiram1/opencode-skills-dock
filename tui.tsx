@@ -7,6 +7,7 @@
  * Compiled before publishing so installed packages do not rely on a TSX transform in node_modules.
  * OpenCode maps `@opentui/solid` / `solid-js` imports to the host's own copies.
  */
+import type { Plugin } from "@opencode/plugin/tui";
 import {
   createEffect,
   createMemo,
@@ -21,6 +22,7 @@ import { formatTokenSummary } from "./src/estimate";
 import {
   buildGroups,
   displayGroups,
+  extractSkillList,
   GROUPING_MODES,
   normalizeSkills,
   parseGroupingMode,
@@ -33,44 +35,6 @@ import {
   resolveCurrentSkills,
 } from "./src/provenance";
 
-/** Minimal structural view of the OpenCode 2.x TUI plugin context (types are not published). */
-interface Host {
-  location?: { directory?: string; workspaceID?: string };
-  theme: any;
-  data: any;
-  client?: any;
-  renderer: { copyToClipboardOSC52: (text: string) => boolean };
-  storage?: {
-    store: (
-      key: string,
-      opts: { initial: any },
-    ) => [any, (fn: (draft: any) => void) => Promise<unknown>];
-  };
-  ui: {
-    slot: (claim: {
-      append?: string;
-      render: (props: any) => any;
-    }) => () => void;
-    model?: {
-      current?: () => { providerID?: string; modelID?: string } | undefined;
-    };
-    dialog: {
-      select: (input: {
-        title: string;
-        options: { title: string; value: string; description?: string }[];
-      }) => Promise<string | undefined>;
-      confirm: (input: {
-        title: string;
-        message: string;
-        label?: { confirm: string; cancel: string };
-      }) => Promise<boolean | undefined>;
-    };
-    toast: {
-      show: (input: { message: string; variant?: "success" | "error" }) => void;
-    };
-  };
-}
-
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 const safe = <T,>(fn: () => T): T | undefined => {
@@ -81,7 +45,7 @@ const safe = <T,>(fn: () => T): T | undefined => {
   }
 };
 
-function SkillsSection(props: { ctx: Host; sessionID: string }) {
+function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
   const ctx = props.ctx;
   const theme = () => ctx.theme;
 
@@ -188,7 +152,7 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
               await ctx.data.location.skill.sync(loc);
             else if (ctx.client?.skill?.list) {
               const res = await ctx.client.skill.list({ location: loc });
-              setFetched((res as any)?.data?.data ?? (res as any)?.data ?? []);
+              setFetched(extractSkillList(res));
             }
           } catch {
             // never surface errors in the sidebar
@@ -525,7 +489,7 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
 
 export default {
   id: "skills-sidebar",
-  setup(ctx: Host) {
+  setup(ctx: Plugin.Context) {
     // Slot claims are appended in registration order (external plugins load after the built-ins),
     // so the section lands below MCP/Todo; OpenCode 2.x has no numeric `order` for claims.
     return ctx.ui.slot({
@@ -535,4 +499,4 @@ export default {
       ),
     });
   },
-};
+} satisfies Plugin.Definition;
