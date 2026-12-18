@@ -49,6 +49,13 @@ bun run typecheck
 bun run test:package
 ```
 
+## Publish a release
+
+1. Bump `version` in `package.json`. Once CI passes, merge the change into `main`.
+2. Publish a [GitHub release](https://github.com/oliveiram1/opencode-skills-dock/releases/new) from `main`. Use the exact version as the tag, without a `v` prefix.
+3. Wait for [Stage npm release](https://github.com/oliveiram1/opencode-skills-dock/actions/workflows/publish.yml) to pass.
+4. On npm, open **Staged Packages** and approve the new version with 2FA.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and contribution guidelines. This project is licensed under the [MIT license](LICENSE).
