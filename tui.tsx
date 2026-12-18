@@ -515,7 +515,7 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
 
 export default {
   id: "skills-sidebar",
-  setup(ctx: Plugin.Context) {
+  setup(ctx) {
     // Slot claims are appended in registration order (external plugins load after the built-ins),
     // so the section lands below MCP/Todo; OpenCode 2.x has no numeric `order` for claims.
     return ctx.ui.slot({

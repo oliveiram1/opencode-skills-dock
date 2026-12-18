@@ -37,24 +37,16 @@ export function frontmatterAuthor(content: string): string | undefined {
   }
 }
 
-/** Extracts skill array from either `{ data: [...] }` or wrapped `{ data: { data: [...] } }` responses. */
+function responseData(value: unknown): unknown {
+  if (value && typeof value === "object" && "data" in value) return value.data;
+}
+
+/** The host can return the list in data or data.data. */
 export function extractSkillList(response: unknown): unknown[] {
-  if (
-    typeof response !== "object" ||
-    response === null ||
-    !("data" in response)
-  )
-    return [];
-  const data = response.data;
+  const data = responseData(response);
   if (Array.isArray(data)) return data;
-  if (
-    typeof data === "object" &&
-    data !== null &&
-    "data" in data &&
-    Array.isArray(data.data)
-  )
-    return data.data;
-  return [];
+  const nested = responseData(data);
+  return Array.isArray(nested) ? nested : [];
 }
 
 /** Accepts SDK `SkillV2Info` ({location}) and 2.2.0 store entries ({id, path}). Drops unusable entries. */

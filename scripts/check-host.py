@@ -88,7 +88,7 @@ class Screen:
             values = [int(value or "0") for value in params.split(";")]
         except ValueError:
             return
-        first = values[0] if values else 0
+        first = values[0]
         n = first or 1
         if command in "Hf":
             self.y = max(0, min(HEIGHT - 1, n - 1))
@@ -204,8 +204,8 @@ def main():
             screen.feed(data)
             return True
 
-        def wait_until(description, predicate, timeout=30):
-            deadline = time.monotonic() + timeout
+        def wait_until(description, predicate):
+            deadline = time.monotonic() + 30
             while time.monotonic() < deadline:
                 result = predicate()
                 if result:
@@ -214,8 +214,7 @@ def main():
                     raise RuntimeError(
                         f"OpenCode exited with status {process.returncode} before {description}"
                     )
-                timeout = max(0, min(0.25, deadline - time.monotonic()))
-                read_frame(timeout)
+                read_frame(0.25)
             raise RuntimeError(f"Timed out waiting for {description}")
 
         def wait_for(text, below=None):
@@ -266,19 +265,18 @@ def main():
             print("Final terminal screen:\n" + screen.dump(), file=sys.stderr)
             raise
         finally:
-            try:
-                os.killpg(process.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-            if process.poll() is None:
+            def signal_group(sig):
                 try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    process.wait()
+                    os.killpg(process.pid, sig)
+                except ProcessLookupError:
+                    pass
+
+            signal_group(signal.SIGTERM)
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                signal_group(signal.SIGKILL)
+                process.wait()
             os.close(master)
 
 

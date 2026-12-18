@@ -26,12 +26,8 @@ The helper packs the current checkout, creates a fixture project and isolated ho
 
 ## Evidence
 
-The log must show the OpenCode version and four `PASS` lines. They cover the fixture in the sidebar, hiding and showing inactive skills, grouping by scope, and opening the fixture's details. On failure, the helper prints the final terminal screen. See [the feature map](features/README.md).
+Require a zero exit status, the OpenCode version, and four `PASS` lines: `dock-fixture` appears, toggling Inactive hides and restores it, Scope shows the Local group, and View details shows the fixture description. On interaction failure, inspect the final terminal screen in the log.
 
 ## Cleanup
 
 The helper terminates the process group it started and removes its temporary project and OpenCode state on success or failure. It does not touch the user's configuration or sessions. The separately created evidence directory remains until you remove it.
-
-## Helpers
-
-`bun run test:host` invokes `python3 scripts/check-host.py`. It requires `opencode`, Bun, npm, Python 3, and `tar` on `PATH`.
