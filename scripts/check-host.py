@@ -46,7 +46,10 @@ def check_host(base):
         cwd=Path(__file__).resolve().parent.parent,
         capture_output=True, text=True, timeout=120, check=True,
     )
-    archive = base / json.loads(packed.stdout)[0]["filename"]
+    result = json.loads(packed.stdout)
+    # npm 12+ keys the result by package name instead of returning a list.
+    entry = result[0] if isinstance(result, list) else next(iter(result.values()))
+    archive = base / entry["filename"]
     subprocess.run(["tar", "-xzf", str(archive)], cwd=base, check=True)
 
     project = base / "project"
