@@ -4,7 +4,7 @@
 
 An [OpenCode](https://opencode.ai/) TUI plugin that puts your skills in the session sidebar. Browse available skills, see which ones are loaded, and use them without leaving your session.
 
-![OpenCode Skills Dock highlighting the Skills section in the session sidebar](assets/skills-dock.png)
+![Example checkout review in OpenCode with code-review, security-review, and test-coverage in bold above the inactive skills in the sidebar](assets/skills-dock.png)
 
 - Browse skills grouped by scope or source.
 - Use a skill, copy a request, or view its details.
