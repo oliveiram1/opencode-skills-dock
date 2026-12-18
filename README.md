@@ -19,6 +19,11 @@ opencode plugin add opencode-skills-dock
 Run `/reload` in OpenCode to load the plugin. The install command adds the
 package to the `plugins` array in your OpenCode CLI configuration.
 
+If OpenCode reports a Skills Dock load error after you switch from a local
+checkout to npm, check the `plugins` array in `cli.json`. Remove the old
+checkout path and keep a single `opencode-skills-dock` entry, then run `/reload`.
+For local development, use the packaged install below.
+
 ## Use the skills sidebar
 
 Open a session in OpenCode and find **Skills** in the sidebar. The section appears when skills are available.

@@ -37,6 +37,18 @@ export function frontmatterAuthor(content: string): string | undefined {
   }
 }
 
+function responseData(value: unknown): unknown {
+  if (value && typeof value === "object" && "data" in value) return value.data;
+}
+
+/** The host can return the list in data or data.data. */
+export function extractSkillList(response: unknown): unknown[] {
+  const data = responseData(response);
+  if (Array.isArray(data)) return data;
+  const nested = responseData(data);
+  return Array.isArray(nested) ? nested : [];
+}
+
 /** Accepts SDK `SkillV2Info` ({location}) and 2.2.0 store entries ({id, path}). Drops unusable entries. */
 export function normalizeSkills(
   raw: readonly unknown[] | undefined,
