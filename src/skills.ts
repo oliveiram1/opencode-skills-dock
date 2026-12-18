@@ -80,7 +80,7 @@ export interface SkillRow {
   repository?: string;
   scope: SkillScope;
   active: boolean;
-  /** Loaded (invoked) in this session: running or has a finished invocation. */
+  /** Successfully loaded since the latest successful compaction. */
   loaded: boolean;
   lastUsed?: number;
 }
@@ -91,7 +91,7 @@ export interface SkillGroups {
   total: number;
   loaded: number;
   active: number;
-  loadedTokens: number;
+  loadedTokens?: number;
   /** Sum of loaded skills' estimated context share (percent); undefined if limit unknown / nothing loaded. */
   loadedPercent?: number;
 }
@@ -117,11 +117,16 @@ export function buildGroups(
     loadedTokens: 0,
   };
   for (const s of skills) {
-    const u =
-      usage.get(s.name.toLowerCase()) ??
-      (s.id ? usage.get(s.id.toLowerCase()) : undefined);
-    const active = !!u?.active;
-    const loaded = !!u?.loaded;
+    const byName = usage.get(s.name.toLowerCase());
+    const byID = s.id ? usage.get(s.id.toLowerCase()) : undefined;
+    const active = Boolean(byName?.active || byID?.active);
+    const loaded = Boolean(byName?.loaded || byID?.loaded);
+    const nameTime = byName?.lastUsed;
+    const idTime = byID?.lastUsed;
+    const lastUsed =
+      nameTime === undefined || idTime === undefined
+        ? (nameTime ?? idTime)
+        : Math.max(nameTime, idTime);
     const scope = classifySkill(s.location, opts.projectDir, opts.homeDir);
     const row: SkillRow = {
       name: s.name,
@@ -130,13 +135,15 @@ export function buildGroups(
       scope,
       active,
       loaded,
-      lastUsed: u?.lastUsed,
+      lastUsed,
     };
     groups[scope].push(row);
     groups.total++;
     if (loaded) {
       groups.loaded++;
-      groups.loadedTokens += estimateTokens(s.content);
+      if (!s.content) groups.loadedTokens = undefined;
+      else if (groups.loadedTokens !== undefined)
+        groups.loadedTokens += estimateTokens(s.content);
     }
     if (active) groups.active++;
   }
@@ -144,6 +151,7 @@ export function buildGroups(
   groups.local.sort(byRow);
   if (
     groups.loaded > 0 &&
+    groups.loadedTokens !== undefined &&
     opts.contextLimit &&
     Number.isFinite(opts.contextLimit) &&
     opts.contextLimit > 0
@@ -156,7 +164,7 @@ export function buildGroups(
 export const GROUPING_MODES = [
   { value: "none", title: "None" },
   { value: "scope", title: "Scope" },
-  { value: "author", title: "Author" },
+  { value: "author", title: "Source" },
 ] as const;
 
 export type GroupingMode = (typeof GROUPING_MODES)[number]["value"];
@@ -169,6 +177,10 @@ export interface DisplayGroup {
   key: string;
   title: string;
   rows: SkillRow[];
+}
+
+export function isInactive(row: SkillRow) {
+  return !row.active && !row.loaded;
 }
 
 /** Regroup without changing session totals, scope, or usage ordering. */
@@ -184,7 +196,9 @@ export function displayGroups(
     ].filter((group) => group.rows.length > 0);
 
   const rows = [...groups.local, ...groups.global]
-    .filter((row) => mode !== "none" || !options.hideInactive || row.loaded)
+    .filter(
+      (row) => mode !== "none" || !options.hideInactive || !isInactive(row),
+    )
     .sort(byRow);
   if (mode === "none")
     return rows.length ? [{ key: "none", title: "", rows }] : [];

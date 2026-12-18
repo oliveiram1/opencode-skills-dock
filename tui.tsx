@@ -13,15 +13,21 @@ import {
   createSignal,
   For,
   on,
+  onCleanup,
   Show,
 } from "solid-js";
 import { homedir } from "node:os";
 import { contextLimitFor, lastAssistantModel } from "./src/context";
-import { formatTokenSummary } from "./src/estimate";
+import {
+  estimateSkillPercent,
+  estimateTokens,
+  formatTokenSummary,
+} from "./src/estimate";
 import {
   buildGroups,
   displayGroups,
   GROUPING_MODES,
+  isInactive,
   normalizeSkills,
   parseGroupingMode,
   type GroupingMode,
@@ -72,6 +78,16 @@ interface Host {
 }
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+function LoadingSpinner() {
+  const [frame, setFrame] = createSignal(0);
+  const timer = setInterval(
+    () => setFrame((i) => (i + 1) % SPINNER_FRAMES.length),
+    80,
+  );
+  onCleanup(() => clearInterval(timer));
+  return <>{SPINNER_FRAMES[frame()]}</>;
+}
 
 const safe = <T,>(fn: () => T): T | undefined => {
   try {
@@ -252,10 +268,8 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
 
   const summary = () => {
     const g = groups();
-    const parts = [
-      g.loaded > 0 ? `${g.loaded} loaded` : `${g.total} available`,
-    ];
-    if (g.active > 0) parts.push(`${g.active} active`);
+    const parts = [g.loaded > 0 ? `${g.loaded} used` : `${g.total} available`];
+    if (g.active > 0) parts.push(`${g.active} loading`);
     return ` (${parts.join(", ")})`;
   };
 
@@ -264,12 +278,30 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
     if (!skill) return;
     const id = skill.id || skill.name;
     const invocation = `@${id}`;
-    const details = [
-      skill.description || "No description available.",
-      `Scope: ${row.scope}`,
-      `Status: ${row.active ? "running" : row.loaded ? "loaded" : "available"}`,
-      ...(skill.location ? [`Path: ${skill.location}`] : []),
-    ];
+    const details = () => {
+      const g = groups();
+      const status = row.active
+        ? row.loaded
+          ? "Loading, Used"
+          : "Loading"
+        : row.loaded
+          ? "Used"
+          : "Available";
+      return [
+        skill.description || "No description available.",
+        `Scope: ${row.scope}`,
+        `Status: ${status}`,
+        skill.content
+          ? `Estimated size: ${formatTokenSummary(estimateTokens(skill.content), estimateSkillPercent(skill.content, contextLimit()))}`
+          : "Estimated size: unknown",
+        ...(g.loaded > 0
+          ? [
+              `Estimated size of all used skills: ${g.loadedTokens === undefined ? "unknown" : formatTokenSummary(g.loadedTokens, g.loadedPercent)}`,
+            ]
+          : []),
+        ...(skill.location ? [`Path: ${skill.location}`] : []),
+      ].join("\n\n");
+    };
     let action: string | undefined;
     let back: boolean;
     do {
@@ -294,7 +326,7 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
         back =
           (await ctx.ui.dialog.confirm({
             title: skill.name,
-            message: details.join("\n\n"),
+            message: details(),
             label: { confirm: "Close", cancel: "Back" },
           })) === false;
       }
@@ -361,13 +393,9 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
             </text>
           }
         >
-          <box flexShrink={0}>
-            <spinner
-              frames={SPINNER_FRAMES}
-              interval={80}
-              color={theme().text.feedback.warning.base}
-            />
-          </box>
+          <text flexShrink={0} fg={theme().text.feedback.warning.base}>
+            <LoadingSpinner />
+          </text>
         </Show>
         <text
           fg={row().loaded ? theme().text.base : theme().text.muted}
@@ -381,7 +409,7 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
         </text>
         <Show when={row().active}>
           <text wrapMode="none" flexShrink={0} fg={theme().text.muted}>
-            running
+            Loading
           </text>
         </Show>
       </box>
@@ -445,15 +473,6 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
             <Show when={!expanded()}>
               <span style={{ fg: theme().text.muted }}>{summary()}</span>
             </Show>
-            <Show when={groups().loaded > 0}>
-              <span style={{ fg: theme().text.muted }}>
-                {" "}
-                {formatTokenSummary(
-                  groups().loadedTokens,
-                  groups().loadedPercent,
-                )}
-              </span>
-            </Show>
           </text>
         </box>
         <Show when={expanded()}>
@@ -496,10 +515,17 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
               </For>
             }
           >
-            <For each={visibleGroups()[0]?.rows.filter((row) => row.loaded)}>
+            <For
+              each={visibleGroups()[0]?.rows.filter((row) => !isInactive(row))}
+            >
               {(row) => <Row row={row} />}
             </For>
-            <Show when={groups().total > groups().loaded}>
+            <Show
+              when={
+                groups().local.some(isInactive) ||
+                groups().global.some(isInactive)
+              }
+            >
               <box
                 flexDirection="row"
                 gap={1}
@@ -512,7 +538,7 @@ function SkillsSection(props: { ctx: Host; sessionID: string }) {
                   {hideInactive() ? "▸" : "▾"}
                 </text>
               </box>
-              <For each={visibleGroups()[0]?.rows.filter((row) => !row.loaded)}>
+              <For each={visibleGroups()[0]?.rows.filter(isInactive)}>
                 {(row) => <Row row={row} />}
               </For>
             </Show>

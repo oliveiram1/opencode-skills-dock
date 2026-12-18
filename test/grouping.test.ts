@@ -125,10 +125,10 @@ describe("sidebar grouping", () => {
     }
     expect(groups).toMatchObject({
       total: 4,
-      loaded: 2,
+      loaded: 1,
       active: 1,
-      loadedTokens: 2,
-      loadedPercent: 2,
+      loadedTokens: 1,
+      loadedPercent: 1,
     });
   });
 
