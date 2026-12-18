@@ -10,7 +10,7 @@ description: Verify Skills Dock against an isolated OpenCode TUI.
 
 From the repository root, run `opencode --version` and `command -v bun npm python3 tar`. The host check uses that `opencode` executable, not the user's running service. Install the locked dependencies with `bun install --frozen-lockfile` if needed.
 
-## Launch and drive
+## Run the smoke test
 
 Run the check and retain its output outside the checkout:
 
@@ -26,7 +26,7 @@ The helper packs the current checkout, creates a fixture project and isolated ho
 
 ## Evidence
 
-Require a zero exit status, the OpenCode version, and four `PASS` lines: `dock-fixture` appears, toggling Inactive hides and restores it, Scope shows the Local group, and View details shows the fixture description. On interaction failure, inspect the final terminal screen in the log.
+Require a zero exit status, the OpenCode version, and a `PASS` line confirming the TUI emitted both `Group By:` and `dock-fixture`. For sidebar interactions, run `bun run test:package`.
 
 ## Cleanup
 

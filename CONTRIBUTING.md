@@ -16,6 +16,6 @@ bun run test:host
 
 `bun run test:package` installs the tarball in a temporary directory outside the checkout. It imports the TUI entry point without a JSX preload, then runs the sidebar render-and-click tests against the installed package. This check requires npm registry access to install peer dependencies.
 
-`bun run test:host` requires Python 3, `tar`, and an installed OpenCode CLI. It packs the plugin, starts OpenCode in a private server and pseudo-terminal with isolated configuration and data, then checks the skill list, grouping, visibility, and details dialog. It sends no model prompt and removes its temporary project and state. OpenCode startup may still access the network. The check does not change your OpenCode configuration or sessions.
+`bun run test:host` requires Python 3, `tar`, and an installed OpenCode CLI. It packs the plugin and checks that an isolated OpenCode session renders the sidebar's grouping control and a fixture skill. It sends no model prompt and removes its temporary project and state. OpenCode startup may still access the network. The check does not change your OpenCode configuration or sessions.
 
-The unit and package tests enable Solid's client runtime with `--conditions=browser`. They use a test renderer rather than a running OpenCode host.
+The unit and package tests enable Solid's client runtime with `--conditions=browser`. They cover grouping, visibility, and the details dialog in a test renderer.
