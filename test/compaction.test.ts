@@ -85,6 +85,34 @@ test("compacted skills return to name order across grouping modes", () => {
   ).toEqual(["old", "new"]);
 });
 
+test.each(["parts", "content"])(
+  "only successful loads after compaction count in %s",
+  (key) => {
+    const tool = (status: string, created: number) => ({
+      time: { created },
+      [key]: [
+        {
+          type: "tool",
+          tool: "skill",
+          state: { status, input: { name: "old" } },
+        },
+      ],
+    });
+    const messages = [
+      tool("completed", 1),
+      compaction("completed", 2),
+      tool("error", 3),
+    ];
+    expect(groups(messages).loaded).toBe(0);
+    expect(
+      groups([...messages, tool("completed", 4), tool("completed", 5)]),
+    ).toMatchObject({
+      loaded: 1,
+      loadedTokens: 3,
+    });
+  },
+);
+
 test("compaction clears old running tool state and permits a later tool reload", () => {
   const tool = (created: number) => ({
     type: "assistant",
@@ -103,5 +131,5 @@ test("compaction clears old running tool state and permits a later tool reload",
   });
   expect(
     groups([tool(10), compaction("completed", 20), tool(30)]),
-  ).toMatchObject({ loaded: 1, active: 1 });
+  ).toMatchObject({ loaded: 0, active: 1 });
 });

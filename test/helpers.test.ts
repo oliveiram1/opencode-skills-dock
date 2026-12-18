@@ -138,7 +138,7 @@ describe("deriveUsage", () => {
       active: false,
       lastUsed: 450,
     });
-    expect(u.get("debugging")).toMatchObject({ active: true, loaded: true });
+    expect(u.get("debugging")).toMatchObject({ active: true, loaded: false });
     expect(u.get("debugging")!.lastUsed).toBeUndefined();
   });
   test("pending with empty name is ignored; pending with name is active", () => {
@@ -148,9 +148,24 @@ describe("deriveUsage", () => {
     expect([...u.keys()]).toEqual(["a"]);
     expect(u.get("a")!.active).toBe(true);
   });
-  test("error counts as used/idle; falls back to state.time.start", () => {
-    const u = deriveUsage([{ parts: [v1Part("error", "a", { start: 42 })] }]);
-    expect(u.get("a")).toMatchObject({ active: false, lastUsed: 42 });
+  test("failed and unknown requests never count as successful use", () => {
+    for (const status of ["error", "unknown"]) {
+      for (const message of [
+        { parts: [v1Part(status, "a", { start: 40, end: 42 })] },
+        {
+          content: [
+            v2Item(status, { name: "a" }, { created: 40, completed: 42 }),
+          ],
+        },
+      ]) {
+        expect(deriveUsage([message]).get("a")?.loaded ?? false).toBe(false);
+        const previous = { type: "skill", skill: "a", time: { created: 5 } };
+        expect(deriveUsage([previous, message]).get("a")).toMatchObject({
+          loaded: true,
+          lastUsed: 5,
+        });
+      }
+    }
   });
   test("a skill that finished earlier but is running again stays active and keeps lastUsed", () => {
     const u = deriveUsage([
@@ -302,9 +317,9 @@ describe("buildGroups", () => {
     });
     expect(g.global.map((r) => r.name)).toEqual(["g1"]);
     expect(g.local.map((r) => r.name)).toEqual(["l1", "l2"]); // active first
-    expect(g).toMatchObject({ total: 3, loaded: 2, active: 1 });
-    expect(g.loadedTokens).toBe(3000);
-    expect(g.loadedPercent).toBeCloseTo(1.5);
+    expect(g).toMatchObject({ total: 3, loaded: 1, active: 1 });
+    expect(g.loadedTokens).toBe(1000);
+    expect(g.loadedPercent).toBeCloseTo(0.5);
   });
   test("unknown limit hides percentages", () => {
     const usage = deriveUsage([

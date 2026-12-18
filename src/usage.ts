@@ -3,9 +3,9 @@ export interface SkillUsage {
   name: string;
   /** At least one invocation is pending/running right now. */
   active: boolean;
-  /** Invoked since the latest successful compaction. */
+  /** Successfully loaded since the latest successful compaction. */
   loaded: boolean;
-  /** Latest finish time (ms) over completed/errored invocations. */
+  /** Latest successful load time (ms). */
   lastUsed?: number;
 }
 
@@ -119,19 +119,16 @@ function recordToolPart(
   const time = toolFinishTime(part, isObj(message) ? message : undefined);
   const retained =
     compactedAt === undefined || (time !== undefined && time > compactedAt);
-  entry.loaded ||= retained;
   if (
     state.status === "pending" ||
     state.status === "running" ||
     state.status === "streaming"
   ) {
     entry.active ||= retained;
-  } else if (
-    (state.status === "completed" || state.status === "error") &&
-    time !== undefined
-  ) {
-    entry.lastUsed =
-      entry.lastUsed === undefined ? time : Math.max(entry.lastUsed, time);
+  } else if (state.status === "completed") {
+    entry.loaded ||= retained;
+    if (time !== undefined)
+      entry.lastUsed = Math.max(entry.lastUsed ?? 0, time);
   }
 }
 

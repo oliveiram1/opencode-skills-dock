@@ -6,9 +6,9 @@ An [OpenCode](https://opencode.ai/) TUI plugin that puts your skills in the sess
 
 ![OpenCode Skills Dock highlighting the Skills section in the session sidebar](assets/skills-dock.png)
 
-- Browse skills grouped by scope or author.
+- Browse skills grouped by scope or source.
 - Use a skill, copy a request, or view its details.
-- See loaded and running skills, plus their estimated token count and context share.
+- See which skills are loading or used. Open skill details for token estimates.
 
 ## Install
 
@@ -23,12 +23,13 @@ package to the `plugins` array in your OpenCode CLI configuration.
 
 Open a session in OpenCode and find **Skills** in the sidebar. The section appears when skills are available.
 
-- Select **None**, **Scope**, or **Author** next to **Group By** to change how skills are organized.
-- Select a skill to use it in the current session, copy its `@` invocation, or view its details.
-- Expand or collapse the skills section and its groups to control what you see. In the ungrouped view, use **Inactive** to show or hide skills that are not loaded.
-- Loaded skills appear in bold. A running skill shows a spinner and a **running** label.
+- Select **None**, **Scope**, or **Source** next to **Group By**. **Source** groups skills by author, then falls back to the repository or **Unknown source**.
+- Select a skill to send a request immediately with **Use now**, copy its `@` mention, or view its details. To add a skill to a draft, type `@` in the prompt.
+- Expand or collapse the skills section and its groups. In the ungrouped view, **Inactive** hides or shows skills that are neither used nor loading.
+- **Loading** and a spinner indicate a pending request. They disappear when the request finishes.
+- **Used** skills appear in bold after a successful load. Failed requests leave this status unchanged. Successful session compaction clears it.
 
-The token count is an estimate based on skill content length, not a tokenizer measurement. The context percentage appears when the model's context limit is available.
+**View details** shows the estimated size of the selected skill and the combined size of used skills, counting each once. Estimates use instruction length and show **unknown** when content is missing. The percentage compares the estimate with the model's context limit when available. Actual context usage may differ.
 
 ## Develop locally
 
