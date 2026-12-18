@@ -17,9 +17,13 @@ function run(command, args, cwd, inherit = false) {
 }
 
 try {
-  const [{ filename }] = JSON.parse(
+  const packed = JSON.parse(
     run("npm", ["pack", "--json", "--pack-destination", directory], root),
   );
+  // npm 12+ keys the result by package name instead of returning an array.
+  const { filename } = Array.isArray(packed)
+    ? packed[0]
+    : Object.values(packed)[0];
   writeFileSync(
     join(directory, "package.json"),
     '{"private":true,"type":"module"}',
