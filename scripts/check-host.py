@@ -1,5 +1,6 @@
 """Smoke-test the packed plugin in an isolated OpenCode TUI without a prompt."""
 
+import errno
 import fcntl
 import json
 import os
@@ -22,7 +23,13 @@ def wait_for_sidebar(master):
     while time.monotonic() < deadline:
         if not select.select([master], [], [], 0.25)[0]:
             continue
-        chunk = os.read(master, 65536)
+        try:
+            chunk = os.read(master, 65536)
+        except OSError as exc:
+            # Linux PTYs report EIO at EOF after the slave closes.
+            if exc.errno == errno.EIO:
+                break
+            raise
         if not chunk:
             break
         output.extend(chunk)
