@@ -117,11 +117,16 @@ export function buildGroups(
     loadedTokens: 0,
   };
   for (const s of skills) {
-    const u =
-      usage.get(s.name.toLowerCase()) ??
-      (s.id ? usage.get(s.id.toLowerCase()) : undefined);
-    const active = !!u?.active;
-    const loaded = !!u?.loaded;
+    const byName = usage.get(s.name.toLowerCase());
+    const byID = s.id ? usage.get(s.id.toLowerCase()) : undefined;
+    const active = Boolean(byName?.active || byID?.active);
+    const loaded = Boolean(byName?.loaded || byID?.loaded);
+    const nameTime = byName?.lastUsed;
+    const idTime = byID?.lastUsed;
+    const lastUsed =
+      nameTime === undefined || idTime === undefined
+        ? (nameTime ?? idTime)
+        : Math.max(nameTime, idTime);
     const scope = classifySkill(s.location, opts.projectDir, opts.homeDir);
     const row: SkillRow = {
       name: s.name,
@@ -130,7 +135,7 @@ export function buildGroups(
       scope,
       active,
       loaded,
-      lastUsed: u?.lastUsed,
+      lastUsed,
     };
     groups[scope].push(row);
     groups.total++;

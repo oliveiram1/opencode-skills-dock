@@ -332,6 +332,41 @@ describe("buildGroups", () => {
     expect(g.loadedTokens).toBe(1000);
     expect(g.loadedPercent).toBeUndefined();
   });
+  test.each(["error", "pending", "completed"])(
+    "merges name and ID usage when the name request status is %s",
+    (status) => {
+      const nameTime = status === "completed" ? 1 : 7;
+      const usage = deriveUsage([
+        { parts: [v1Part("completed", "review-id", { start: 4, end: 5 })] },
+        {
+          parts: [
+            v1Part(status, "review", { start: nameTime, end: nameTime + 1 }),
+          ],
+        },
+      ]);
+      const groups = buildGroups(
+        [
+          {
+            id: "review-id",
+            name: "review",
+            location: "",
+            content: "abcdefgh",
+          },
+        ],
+        usage,
+        { projectDir: PROJECT, homeDir: HOME },
+      );
+      expect(groups.global).toMatchObject([
+        {
+          name: "review",
+          active: status === "pending",
+          loaded: true,
+          lastUsed: 5,
+        },
+      ]);
+      expect(groups).toMatchObject({ loaded: 1, loadedTokens: 2 });
+    },
+  );
   test("sorts active first, then loaded skills by most recent use within each group", () => {
     const catalogue = normalizeSkills(
       ["alpha", "beta", "gamma", "running", "unused"].map((name) => ({
