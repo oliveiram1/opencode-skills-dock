@@ -227,22 +227,37 @@ test("duplicate labels route actions by ID and refresh usage before details", as
     },
   ];
   f.replace(items);
+  f.ctx.ui.format = { path: (p) => p.replace("/one", "~") };
   let stage = 0;
-  f.ctx.ui.dialog.select = async () => {
+  f.ctx.ui.dialog.select = async ({ options }) => {
+    expect(options.at(-1).title).toBe("Send now");
+    expect(options[0].description).toBe("Check changes");
     if (++stage === 1) {
       f.update([{ type: "skill", skill: "two", time: { created: 1000 } }]);
       return "details";
     }
-    return ["copy", "use"][stage - 2];
+    return ["details", "path", "copy", "use"][stage - 2];
   };
   const ui = await f.mount();
   try {
     await ui.click("Review (@two)");
     expect(f.details[0]).toContain("Status: Used");
+    expect(f.details[0]).toContain("Source: B");
+    expect(f.details[0]).toContain("Path: ~/two/SKILL.md");
     f.replace(items.toReversed());
     await ui.render();
+    expect(ui.frame()).toContain("1/2 used");
+    f.update([
+      { type: "skill", skill: "two", time: { created: 1000 } },
+      { type: "compaction", status: "completed", time: { created: 2000 } },
+    ]);
+    await ui.render();
     await ui.click("Review (@two)");
-    expect(f.copies).toEqual(["@two"]);
+    expect(f.details[1]).toContain("before compaction");
+    expect(ui.frame()).toContain("0/2 used");
+    await ui.click("Review (@two)");
+    await ui.click("Review (@two)");
+    expect(f.copies).toEqual(["/one/two/SKILL.md", "@two"]);
     expect(f.prompts).toHaveLength(0);
     await ui.click("Review (@two)");
     expect(f.prompts[0]).toMatchObject({ text: "@two" });
@@ -251,7 +266,49 @@ test("duplicate labels route actions by ID and refresh usage before details", as
   }
 });
 
-test("loading stays visible, estimates stay in details, and only Use now sends", async () => {
+test("preview scrolls through full instructions and returns without sending", async () => {
+  const f = fixture();
+  f.replace([
+    {
+      name: "long",
+      content: `First line\n${"instructions\n".repeat(80)}Last line`,
+    },
+  ]);
+  let renderPreview: Parameters<typeof testRender>[0], close: () => void;
+  let menus = 0;
+  f.ctx.ui.dialog.select = async () => (++menus === 1 ? "preview" : undefined);
+  f.ctx.ui.dialog.show = (render, onClose) => {
+    renderPreview = render;
+    close = onClose;
+  };
+  f.ctx.ui.dialog.set = () => {};
+  f.ctx.ui.dialog.clear = () => close();
+  const ui = await f.mount();
+  try {
+    await ui.click("long");
+    const preview = await testRender(renderPreview, { width: 48, height: 22 });
+    try {
+      await preview.renderOnce();
+      expect(preview.captureCharFrame()).toContain("First line");
+      preview.mockInput.pressKey("END");
+      await preview.renderOnce();
+      expect(preview.captureCharFrame()).toContain("Last line");
+      const y = preview
+        .captureCharFrame()
+        .split("\n")
+        .findIndex((line) => line.includes("[Back]"));
+      await preview.mockMouse.click(2, y);
+      expect(menus).toBe(2);
+      expect(f.prompts).toHaveLength(0);
+    } finally {
+      await preview.dispose();
+    }
+  } finally {
+    await ui.close();
+  }
+});
+
+test("loading stays visible, estimates stay in details, and only Send now sends", async () => {
   let renderSidebar = () => undefined;
   const prompts: unknown[] = [];
   const copies: string[] = [];

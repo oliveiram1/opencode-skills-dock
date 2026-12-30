@@ -7,7 +7,7 @@ An [OpenCode](https://opencode.ai/) TUI plugin that puts your skills in the sess
 ![Example checkout review in OpenCode with code-review, security-review, and test-coverage in bold above the inactive skills in the sidebar](assets/skills-dock.png)
 
 - Browse skills grouped by scope or source.
-- Use a skill, copy a request, or view its details.
+- Preview instructions, copy a mention or file path, or send a skill request.
 - See which skills are loading or used. Open skill details for token estimates.
 
 ## Install
@@ -36,9 +36,13 @@ The **Skills** sidebar shows how many available skills you have used. If the lis
 - **Loading** and a spinner indicate a pending request. They disappear when the request finishes.
 - **Used** skills appear in bold after a successful load. Failed requests leave this status unchanged. Successful session compaction clears it.
 
-- Select a skill to send a request immediately with **Use now**, copy its `@` mention, or view its details. To add a skill to a draft, type `@` in the prompt.
+### Skill actions
 
-**View details** shows the estimated size of the selected skill and the combined size of used skills, counting each once. Estimates use instruction length and show **unknown** when content is missing. The percentage compares the estimate with the model's context limit when available. Actual context usage may differ.
+Select a skill in the sidebar. **Send now** immediately sends a request to the session. To add a skill to an existing draft, type `@` in the prompt and select the skill there. **Copy @mention** copies the reference as plain text. **Copy file path** copies the full path when available.
+
+Choose **Preview instructions** to read the skill without invoking it. Use the arrow keys to scroll, **Back** to return to the actions, or Escape to close.
+
+**View details** shows the source, scope, last successful use when known, and estimated sizes for this skill and all used skills. Earlier use is marked **before compaction** and excluded from the total. Estimates use instruction length, count each used skill once, and show **unknown** when content is missing. The percentage compares the estimate with the model's context limit when available. Actual context usage may differ.
 
 ## Develop locally
 
