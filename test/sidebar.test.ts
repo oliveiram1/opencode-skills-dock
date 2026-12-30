@@ -28,6 +28,7 @@ function fixture() {
   const details: string[] = [];
   const color = "#ffffff";
   let render = () => undefined;
+  let command: { run: () => Promise<void>; title: string; palette: boolean };
   const ctx = {
     theme: {
       text: {
@@ -39,6 +40,11 @@ function fixture() {
     renderer: {
       height: 20,
       copyToClipboardOSC52: (s: string) => Boolean(copies.push(s)),
+    },
+    keymap: {
+      layer: (factory) => {
+        command = factory().commands[0];
+      },
     },
     client: {
       session: {
@@ -94,6 +100,7 @@ function fixture() {
     ctx,
     mount,
     dispose,
+    command: () => command,
     move,
     update,
     replace,
@@ -305,6 +312,40 @@ test("preview scrolls through full instructions and returns without sending", as
     }
   } finally {
     await ui.close();
+  }
+});
+
+test("palette opens without a sidebar and searches a large catalog by metadata", async () => {
+  const f = fixture();
+  f.replace([
+    ...Array.from({ length: 120 }, (_, i) => ({ name: `tool-${i}` })),
+    {
+      name: "Review",
+      id: "rev",
+      description: "Check changes",
+      repository: "Org/tools",
+    },
+  ]);
+  f.ctx.ui.dialog.select = async (input) => {
+    if (input.title !== "Browse skills") return "copy";
+    expect(input.options).toHaveLength(121);
+    for (const term of ["review", "CHANGES", "Org/tools", "org check"]) {
+      expect(input.search(term, input.options).map((o) => o.title)).toEqual([
+        "Review",
+      ]);
+    }
+    return input.search("org", input.options)[0].value;
+  };
+  try {
+    expect(f.command()).toMatchObject({
+      palette: true,
+      title: "Browse skills",
+    });
+    await f.command().run();
+    expect(f.copies).toEqual(["@rev"]);
+    expect(f.prompts).toHaveLength(0);
+  } finally {
+    f.dispose();
   }
 });
 
