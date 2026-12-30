@@ -167,24 +167,4 @@ describe("sidebar grouping", () => {
       { title: "", names: ["running", "finished", "unknown", "unused"] },
     ]);
   });
-
-  test("distinct IDs survive reversed input, and ambiguous names do not double count", () => {
-    const input = [
-      { name: "Review", id: "local-review", content: "abcd" },
-      { name: "review", id: "global-review", content: "abcdefgh" },
-    ];
-    for (const raw of [input, input.toReversed()]) {
-      const catalog = normalizeSkills(raw);
-      const result = buildGroups(
-        catalog,
-        deriveUsage([
-          { type: "skill", skill: "global-review" },
-          { type: "skill", skill: "Review" },
-        ]),
-        { projectDir: "", homeDir: "" },
-      );
-      expect(result).toMatchObject({ total: 2, loaded: 1, loadedTokens: 2 });
-      expect(result.global[0].skill.id).toBe("global-review");
-    }
-  });
 });

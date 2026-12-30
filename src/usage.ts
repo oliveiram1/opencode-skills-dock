@@ -9,7 +9,7 @@ export interface SkillUsage {
   lastUsed?: number;
 }
 
-type Obj = Record<string, unknown>;
+type Obj = Record<string, any>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null;
 
 /** Best-effort skill name from tool input. Pending v2 tool calls carry the raw (possibly partial) JSON string. */
@@ -22,7 +22,7 @@ export function skillNameFromInput(input: unknown): string | undefined {
     } catch {
       // partial JSON while streaming: accept only a fully closed string value
       const m = /"(?:name|id|skill)"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(s);
-      return m?.[1]?.trim() || undefined;
+      return m ? m[1]!.trim() || undefined : undefined;
     }
   }
   if (!isObj(input)) return undefined;
@@ -38,7 +38,7 @@ function toolFinishTime(part: Obj, message?: Obj): number | undefined {
   const st = isObj(part.state) ? part.state : {};
   const stTime = isObj(st.time) ? st.time : {};
   const pTime = isObj(part.time) ? part.time : {};
-  const mTime = isObj(message?.time) ? message.time : {};
+  const mTime = isObj(message?.time) ? (message!.time as Obj) : {};
   return (
     num(stTime.end) ??
     num(stTime.start) ??
@@ -93,7 +93,7 @@ function skillEntry(out: Map<string, SkillUsage>, name: string): SkillUsage {
 
 function recordSkillMessage(
   out: Map<string, SkillUsage>,
-  message: Obj,
+  message: Record<string, any>,
   compactedAt: number | undefined,
 ): void {
   const name = typeof message.skill === "string" ? message.skill : message.name;

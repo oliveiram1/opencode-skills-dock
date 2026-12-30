@@ -64,7 +64,7 @@ describe("classifySkill", () => {
     expect(c("/Users/me/code/app-two/.opencode/skills/a/SKILL.md")).toBe(
       "global",
     );
-    expect(c(`${PROJECT}/x/SKILL.md`, `${PROJECT}/`)).toBe("local");
+    expect(c(`${PROJECT}/x/SKILL.md`, PROJECT + "/")).toBe("local");
     expect(c("\\Users\\me\\code\\app\\x\\SKILL.md")).toBe("local");
   });
 });
@@ -139,14 +139,14 @@ describe("deriveUsage", () => {
       lastUsed: 450,
     });
     expect(u.get("debugging")).toMatchObject({ active: true, loaded: false });
-    expect(u.get("debugging")?.lastUsed).toBeUndefined();
+    expect(u.get("debugging")!.lastUsed).toBeUndefined();
   });
   test("pending with empty name is ignored; pending with name is active", () => {
     const u = deriveUsage([
       { parts: [v1Part("pending", undefined), v1Part("pending", "a")] },
     ]);
     expect([...u.keys()]).toEqual(["a"]);
-    expect(u.get("a")?.active).toBe(true);
+    expect(u.get("a")!.active).toBe(true);
   });
   test("failed and unknown requests never count as successful use", () => {
     for (const status of ["error", "unknown"]) {
@@ -234,7 +234,7 @@ describe("deriveUsage", () => {
       },
     ]);
     expect([...u.keys()].sort()).toEqual(["tdd", "writing"]);
-    expect(u.get("tdd")?.active).toBe(true);
+    expect(u.get("tdd")!.active).toBe(true);
     expect(u.get("writing")).toMatchObject({ active: false, lastUsed: 9 });
   });
   test("skillNameFromInput", () => {
@@ -299,7 +299,24 @@ describe("buildGroups", () => {
   ]);
   test("normalize drops dupes/junk and maps path->location", () => {
     expect(skills.map((s) => s.name)).toEqual(["g1", "l1", "l2"]);
-    expect(skills[0]?.location).toContain(".claude");
+    expect(skills[0]!.location).toContain(".claude");
+  });
+  test("duplicate names count only the matching ID in either order", () => {
+    const rows = [
+      { name: "Review", id: "one", content: "abcd" },
+      { name: "review", id: "two", content: "abcdefgh" },
+    ];
+    const usage = deriveUsage([
+      { type: "skill", skill: "two" },
+      { type: "skill", skill: "Review" },
+    ]);
+    for (const input of [rows, rows.toReversed()]) {
+      const result = buildGroups(normalizeSkills(input), usage, {
+        projectDir: PROJECT,
+        homeDir: HOME,
+      });
+      expect(result).toMatchObject({ total: 2, loaded: 1, loadedTokens: 2 });
+    }
   });
   test("grouping, counts, percentages", () => {
     const usage = deriveUsage([

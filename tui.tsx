@@ -13,22 +13,34 @@ import {
   createMemo,
   createSignal,
   For,
+  on,
   onCleanup,
   Show,
 } from "solid-js";
-import { createCatalogue } from "./src/catalogue";
+import { homedir } from "node:os";
+import { isDeepStrictEqual } from "node:util";
+import { contextLimitFor, lastAssistantModel } from "./src/context";
 import {
   estimateSkillPercent,
   estimateTokens,
   formatTokenSummary,
 } from "./src/estimate";
 import {
+  buildGroups,
   displayGroups,
+  extractSkillList,
   GROUPING_MODES,
   isInactive,
+  normalizeSkills,
   parseGroupingMode,
+  type GroupingMode,
   type SkillRow,
 } from "./src/skills";
+import { deriveUsage } from "./src/usage";
+import {
+  createProvenanceResolver,
+  resolveCurrentSkills,
+} from "./src/provenance";
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -42,68 +54,107 @@ function LoadingSpinner() {
   return <>{SPINNER_FRAMES[frame()]}</>;
 }
 
-function settings<T extends object>(
-  ctx: Plugin.Context,
-  key: string,
-  initial: T,
-) {
-  function connect() {
-    try {
-      return ctx.storage?.store(key, { initial });
-    } catch {
-      return undefined;
-    }
+const safe = <T,>(fn: () => T): T | undefined => {
+  try {
+    return fn();
+  } catch {
+    return undefined;
   }
-  const store = connect();
-  let writes = Promise.resolve();
-  // Serialize writes to the same store. Only the latest save for each field
-  // can clear its local value; a failed save leaves that choice in effect.
-  return function field<K extends keyof T>(name: K, label: string) {
-    const [local, setLocal] = createSignal<T[K]>();
-    const read = () => local() ?? store?.[0][name] ?? initial[name];
-    let latest: Promise<void>;
-    function set(value: T[K]) {
-      setLocal(() => value);
-      if (!store) return;
-      const save = writes.then(() =>
-        store[1]((draft) => {
-          draft[name] = value;
-        }),
-      );
-      latest = save;
-      writes = save.then(
-        () => {
-          if (latest === save) setLocal(undefined);
-        },
-        () => {
-          if (latest === save)
-            ctx.ui.toast.show({
-              message: `${label} changed, but could not be saved.`,
-              variant: "error",
-            });
-        },
-      );
-    }
-    return [read, set] as const;
-  };
-}
+};
 
 function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
   const ctx = props.ctx;
   const theme = () => ctx.theme;
 
-  const view = settings(ctx, "view", { open: true });
-  const filters = settings(ctx, "grouping", {
-    mode: "none",
-    hideInactive: false,
-  });
-  const [isOpen, setOpen] = view("open", "Visibility");
-  const [mode, selectGrouping] = filters("mode", "Grouping");
-  const [hidden, selectHideInactive] = filters("hideInactive", "Filter");
-  const open = () => isOpen() !== false;
-  const hideInactive = () => hidden() === true;
-  const grouping = () => parseGroupingMode(mode());
-  const toggle = () => setOpen(!open());
+  // Persisted open/closed state like the built-in sections; degrade to a plain signal if storage is unavailable.
+  const stored = safe(() =>
+    ctx.storage?.store("view", { initial: { open: true } }),
+  );
+  const [localOpen, setLocalOpen] = createSignal<boolean>();
+  const open = () => localOpen() ?? stored?.[0].open !== false;
+  let viewWrites = Promise.resolve();
+  const toggle = () => {
+    const next = !open();
+    setLocalOpen(next);
+    if (!stored) return;
+    const save = viewWrites.then(async () => {
+      try {
+        await stored[1]((draft) => {
+          draft.open = next;
+        });
+        if (viewWrites === save) setLocalOpen(undefined);
+      } catch {
+        if (viewWrites === save)
+          ctx.ui.toast.show({
+            message: "Visibility changed, but could not be saved.",
+            variant: "error",
+          });
+      }
+    });
+    viewWrites = save;
+  };
+  const groupingStore = safe(() =>
+    ctx.storage?.store("grouping", {
+      initial: { mode: "none", hideInactive: false },
+    }),
+  );
+  const [localGrouping, setLocalGrouping] = createSignal<GroupingMode>();
+  const grouping = () =>
+    localGrouping() ?? parseGroupingMode(groupingStore?.[0].mode);
+  const [localHideInactive, setLocalHideInactive] = createSignal<boolean>();
+  const hideInactive = () =>
+    localHideInactive() ?? groupingStore?.[0].hideInactive === true;
+  let groupingRevision = 0;
+  let hideInactiveRevision = 0;
+  let groupingWrites: Promise<unknown> = Promise.resolve();
+  const selectGrouping = (mode: GroupingMode) => {
+    const revision = ++groupingRevision;
+    setLocalGrouping(mode);
+    if (!groupingStore) return;
+    groupingWrites = groupingWrites
+      .catch(() => undefined)
+      .then(() =>
+        groupingStore[1]((draft) => {
+          draft.mode = mode;
+        }),
+      );
+    void groupingWrites
+      .then(() => {
+        if (revision === groupingRevision) setLocalGrouping(undefined);
+      })
+      .catch(() => {
+        if (revision === groupingRevision) {
+          ctx.ui.toast.show({
+            message: "Grouping changed, but could not be saved.",
+            variant: "error",
+          });
+        }
+      });
+  };
+  const selectHideInactive = (value: boolean) => {
+    const revision = ++hideInactiveRevision;
+    setLocalHideInactive(value);
+    if (!groupingStore) return;
+    groupingWrites = groupingWrites
+      .catch(() => undefined)
+      .then(() =>
+        groupingStore[1]((draft) => {
+          draft.hideInactive = value;
+        }),
+      );
+    void groupingWrites
+      .then(() => {
+        if (revision === hideInactiveRevision) setLocalHideInactive(undefined);
+      })
+      .catch(() => {
+        if (revision === hideInactiveRevision) {
+          ctx.ui.toast.show({
+            message: "Filter changed, but could not be saved.",
+            variant: "error",
+          });
+        }
+      });
+  };
   const [closedGroups, setClosedGroups] = createSignal<ReadonlySet<string>>(
     new Set(),
   );
@@ -115,11 +166,96 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
       return next;
     });
 
-  const catalogue = createCatalogue(ctx, () => props.sessionID);
-  const { groups, limit: contextLimit } = catalogue;
-  createEffect(() => {
-    if (grouping() === "author") void catalogue.sources().all();
+  const session = createMemo(() =>
+    safe(() => ctx.data.session.get(props.sessionID)),
+  );
+  const location = () => session()?.location ?? ctx.location;
+  const locationKey = createMemo(() => JSON.stringify(location() ?? null));
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
   });
+
+  // Catalogue: host data store first (auto-updates on `skill.updated`), HTTP client as fallback.
+  const [fetched, setFetched] = createSignal<unknown[] | undefined>(undefined);
+  const [failed, setFailed] = createSignal(false);
+  const [attempt, retry] = createSignal(0);
+  createEffect(
+    on([locationKey, attempt], async () => {
+      let stale = false;
+      onCleanup(() => {
+        stale = true;
+      });
+      setFetched(undefined);
+      setFailed(false);
+      const loc = location();
+      try {
+        if (ctx.data?.location?.skill?.sync)
+          await ctx.data.location.skill.sync(loc);
+        else if (ctx.client?.skill?.list) {
+          const res = await ctx.client.skill.list({ location: loc });
+          if (stale) return;
+          const list = extractSkillList(res);
+          if (list) setFetched(list);
+          else setFailed(true);
+        }
+      } catch {
+        if (!stale) setFailed(true);
+      }
+    }),
+  );
+  const catalogue = createMemo(
+    () =>
+      normalizeSkills(
+        safe(() => ctx.data.location.skill.list(location())) ?? fetched(),
+      ),
+    [],
+    { equals: isDeepStrictEqual },
+  );
+  const [enriched, setEnriched] = createSignal<{
+    catalogue: ReturnType<typeof normalizeSkills>;
+    skills: ReturnType<typeof normalizeSkills>;
+  }>();
+  let requested: ReturnType<typeof catalogue> | undefined;
+  createEffect(
+    on([catalogue, grouping], ([items, mode]) => {
+      if (mode !== "author" || items === requested) return;
+      requested = items;
+      const resolve = createProvenanceResolver();
+      void resolveCurrentSkills(
+        items,
+        resolve,
+        (resolved) => !disposed && catalogue() === resolved,
+        (skills) => setEnriched({ catalogue: items, skills }),
+      );
+    }),
+  );
+  const skills = () => {
+    const result = enriched();
+    return result?.catalogue === catalogue() ? result.skills : catalogue();
+  };
+
+  const messages = createMemo(
+    () => safe(() => ctx.data.session.message.list(props.sessionID)) ?? [],
+  );
+  const usage = createMemo(
+    () => safe(() => deriveUsage(messages())) ?? new Map(),
+  );
+
+  const contextLimit = createMemo(() => {
+    const models = safe(() => ctx.data.location.model.list(location()));
+    const ref =
+      lastAssistantModel(messages()) ?? safe(() => ctx.ui.model?.current?.());
+    return contextLimitFor(ref, models);
+  });
+
+  const groups = createMemo(() =>
+    buildGroups(skills(), usage(), {
+      projectDir: location()?.directory ?? "",
+      homeDir: homedir(),
+      contextLimit: contextLimit(),
+    }),
+  );
 
   const collapsible = () => groups().total > 2;
   const visibleGroups = createMemo(() =>
@@ -136,7 +272,7 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
 
   const openSkillActions = async (selected: SkillRow) => {
     const sessionID = props.sessionID;
-    const location = catalogue.key();
+    const project = locationKey();
     const id = selected.skill.id ?? selected.name;
     const invocation = `@${id}`;
     const details = (row: SkillRow) => {
@@ -164,12 +300,11 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
         ...(skill.location ? [`Path: ${skill.location}`] : []),
       ].join("\n\n");
     };
-    let row: SkillRow | undefined = selected;
     let action: string | undefined;
     let back: boolean;
     do {
       action = await ctx.ui.dialog.select({
-        title: row.label,
+        title: selected.label,
         options: [
           {
             title: "Use now",
@@ -184,19 +319,15 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
           { title: "View details", value: "details" },
         ],
       });
+      if (!action || disposed || sessionID !== props.sessionID) return;
+      if (locationKey() !== project) return;
       const route = ctx.ui.router?.current();
-      if (
-        !action ||
-        !catalogue.current() ||
-        sessionID !== props.sessionID ||
-        location !== catalogue.key()
-      )
-        return;
       if (route && (route.type !== "session" || route.sessionID !== sessionID))
         return;
-      row = catalogue
-        .rows()
-        .find((item) => (item.skill.id ?? item.name) === id);
+      const { local, global } = groups();
+      const row = [...local, ...global].find(
+        (item) => (item.skill.id ?? item.name) === id,
+      );
       if (!row) return;
       back = false;
       if (action === "details") {
@@ -239,7 +370,7 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
         });
       } catch {
         ctx.ui.toast.show({
-          message: `Could not send request to use ${row.name}.`,
+          message: `Could not send request to use ${selected.name}.`,
           variant: "error",
         });
       }
@@ -335,7 +466,7 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
   );
 
   return (
-    <Show when={groups().total > 0 || catalogue.failed()}>
+    <Show when={groups().total > 0 || failed()}>
       <box>
         <box
           flexDirection="row"
@@ -352,10 +483,10 @@ function SkillsSection(props: { ctx: Plugin.Context; sessionID: string }) {
             </Show>
           </text>
         </box>
-        <Show when={catalogue.failed()}>
+        <Show when={failed()}>
           <text
             fg={theme().text.feedback.warning.base}
-            onMouseUp={catalogue.retry}
+            onMouseUp={() => retry((n) => n + 1)}
           >
             Sync failed. [Retry]
           </text>

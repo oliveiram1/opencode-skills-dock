@@ -31,7 +31,7 @@ function isInside(child: string, parent: string): boolean {
   const p = normalizePath(parent);
   if (!c || !p) return false;
   if (p === "/") return c.startsWith("/");
-  return c === p || c.startsWith(`${p}/`);
+  return c === p || c.startsWith(p + "/");
 }
 
 /** Directories (under $HOME) that hold user-global skills. */
@@ -75,7 +75,7 @@ export function classifySkill(
   if (project) {
     const segs = loc.split("/");
     for (let i = 1; i < segs.length; i++) {
-      if (!PROJECT_MARKERS.has(segs[i])) continue;
+      if (!PROJECT_MARKERS.has(segs[i]!)) continue;
       const owner = segs.slice(0, i).join("/") || "/";
       if (owner === "/" || owner === home) continue;
       if (isInside(project, owner)) return "local";

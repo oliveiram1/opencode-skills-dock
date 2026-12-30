@@ -9,40 +9,6 @@ import {
 } from "../src/provenance";
 import { buildGroups, displayGroups } from "../src/skills";
 import { deriveUsage } from "../src/usage";
-import { createRoot, createSignal } from "solid-js";
-import { createCatalogue } from "../src/catalogue";
-
-test("default view defers disk lookup and an unchanged catalog reuses it", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "dock-source-"));
-  const path = join(dir, "SKILL.md");
-  const item = { name: "example", path };
-  const [list, setList] = createSignal([item]);
-  try {
-    await createRoot(async (dispose) => {
-      try {
-        const catalogue = createCatalogue(
-          { data: { location: { skill: { list } } } },
-          () => "test",
-        );
-        expect(catalogue.rows()[0].author).toBeUndefined();
-        await writeFile(path, "---\nauthor: Alice\n---\nText");
-        await catalogue.sources().all();
-        expect(catalogue.rows()[0].author).toBe("Alice");
-        await writeFile(path, "---\nauthor: Bob\n---\nText");
-        setList([{ ...item }]);
-        await catalogue.sources().all();
-        expect(catalogue.rows()[0].author).toBe("Alice");
-        setList([{ ...item, name: "changed" }]);
-        await catalogue.sources().all();
-        expect(catalogue.rows()[0].author).toBe("Bob");
-      } finally {
-        dispose();
-      }
-    });
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
 
 test("discards an older catalogue result after a newer catalogue is current", async () => {
   const old = [{ name: "old", location: "/old/SKILL.md", content: "" }];
@@ -70,10 +36,10 @@ test("discards an older catalogue result after a newer catalogue is current", as
     (items) => items === currentCatalogue,
     publish,
   );
-  pending.get("current")?.(current[0]);
+  pending.get("current")!(current[0]!);
   await currentResult;
   expect(published).toEqual([["current"]]);
-  pending.get("old")?.(old[0]);
+  pending.get("old")!(old[0]!);
   await oldResult;
   expect(published).toEqual([["current"]]);
 });
