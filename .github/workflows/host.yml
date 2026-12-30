@@ -1,0 +1,33 @@
+name: OpenCode compatibility
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 8 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: bun install --frozen-lockfile
+      - name: Install OpenCode
+        env:
+          HOST_VERSION: ${{ github.event_name == 'release' && '2.7.0' || 'latest' }}
+        run: |
+          archive=$(npm pack --silent --ignore-scripts "@opencode/cli-linux-x64@$HOST_VERSION")
+          mkdir "$RUNNER_TEMP/dock-host"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/dock-host" --strip-components=2 package/bin/opencode
+          echo "$RUNNER_TEMP/dock-host" >> "$GITHUB_PATH"
+      - run: bun run test:host
