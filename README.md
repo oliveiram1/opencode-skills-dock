@@ -6,7 +6,7 @@ An [OpenCode](https://opencode.ai/) TUI plugin that puts your skills in the sess
 
 ![Example checkout review in OpenCode with code-review, security-review, and test-coverage in bold above the inactive skills in the sidebar](assets/skills-dock.png)
 
-- Browse skills grouped by scope or source.
+- Search skills by name, ID, description, or source, even with the sidebar hidden.
 - Preview instructions, copy a mention or file path, or send a skill request.
 - See which skills are loading or used. Open skill details for token estimates.
 
@@ -28,6 +28,8 @@ For local development, use the packaged install below.
 
 ## Use the skills sidebar
 
+Open a session and choose **Browse skills** from the command palette. Search by name, ID, description, or source. Select a result to open its actions. Search includes skills in collapsed groups.
+
 The **Skills** sidebar shows how many available skills you have used. If the list fails to load, select **Retry**. An empty list hides the section.
 
 - **Group** by **Scope** or **Source**, or choose **None**. Source uses the author, then the repository, then **Unknown source**.
@@ -38,7 +40,7 @@ The **Skills** sidebar shows how many available skills you have used. If the lis
 
 ### Skill actions
 
-Select a skill in the sidebar. **Send now** immediately sends a request to the session. To add a skill to an existing draft, type `@` in the prompt and select the skill there. **Copy @mention** copies the reference as plain text. **Copy file path** copies the full path when available.
+Select a skill in the sidebar or search results. **Send now** immediately sends a request to the session. To add a skill to an existing draft, type `@` in the prompt and select the skill there. **Copy @mention** copies the reference as plain text. **Copy file path** copies the full path when available.
 
 Choose **Preview instructions** to read the skill without invoking it. Use the arrow keys to scroll, **Back** to return to the actions, or Escape to close.
 

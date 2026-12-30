@@ -214,3 +214,54 @@ export async function openActions(
     return;
   }
 }
+
+export async function browse(ctx: Plugin.Context, catalogue: Catalogue) {
+  const sessionID = catalogue.sessionID();
+  const key = catalogue.key();
+  const valid = () => {
+    const route = ctx.ui.router.current();
+    return (
+      catalogue.current() &&
+      route.type === "session" &&
+      route.sessionID === sessionID &&
+      catalogue.key() === key
+    );
+  };
+  if (!catalogue.rows().length) await catalogue.refresh();
+  if (!valid()) return;
+  if (!catalogue.rows().length) {
+    ctx.ui.toast.show(
+      catalogue.failed()
+        ? {
+            message: "Could not load skills. Try Browse skills again.",
+            variant: "error",
+          }
+        : { message: "No skills available.", variant: "info" },
+    );
+    return;
+  }
+  await catalogue.sources().all();
+  if (!valid()) return;
+  const options = catalogue.rows().map((row) => ({
+    title: row.label,
+    description: describe(row),
+    footer: row.scope,
+    value: row,
+  }));
+  const selected = await ctx.ui.dialog.select({
+    title: "Browse skills",
+    placeholder: "Search name, description or source",
+    options,
+    search: (query, choices) => {
+      const terms = query.toLowerCase().trim().split(/\s+/);
+      return choices.filter(({ value: row }) => {
+        const s = row.skill;
+        const text = [s.name, s.id, s.description, s.author, s.repository]
+          .join(" ")
+          .toLowerCase();
+        return terms.every((term) => text.includes(term));
+      });
+    },
+  });
+  if (selected && valid()) await openActions(ctx, catalogue, selected);
+}
