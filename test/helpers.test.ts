@@ -64,7 +64,7 @@ describe("classifySkill", () => {
     expect(c("/Users/me/code/app-two/.opencode/skills/a/SKILL.md")).toBe(
       "global",
     );
-    expect(c(`${PROJECT}/x/SKILL.md`, PROJECT + "/")).toBe("local");
+    expect(c(`${PROJECT}/x/SKILL.md`, `${PROJECT}/`)).toBe("local");
     expect(c("\\Users\\me\\code\\app\\x\\SKILL.md")).toBe("local");
   });
 });
@@ -139,14 +139,14 @@ describe("deriveUsage", () => {
       lastUsed: 450,
     });
     expect(u.get("debugging")).toMatchObject({ active: true, loaded: false });
-    expect(u.get("debugging")!.lastUsed).toBeUndefined();
+    expect(u.get("debugging")?.lastUsed).toBeUndefined();
   });
   test("pending with empty name is ignored; pending with name is active", () => {
     const u = deriveUsage([
       { parts: [v1Part("pending", undefined), v1Part("pending", "a")] },
     ]);
     expect([...u.keys()]).toEqual(["a"]);
-    expect(u.get("a")!.active).toBe(true);
+    expect(u.get("a")?.active).toBe(true);
   });
   test("failed and unknown requests never count as successful use", () => {
     for (const status of ["error", "unknown"]) {
@@ -234,7 +234,7 @@ describe("deriveUsage", () => {
       },
     ]);
     expect([...u.keys()].sort()).toEqual(["tdd", "writing"]);
-    expect(u.get("tdd")!.active).toBe(true);
+    expect(u.get("tdd")?.active).toBe(true);
     expect(u.get("writing")).toMatchObject({ active: false, lastUsed: 9 });
   });
   test("skillNameFromInput", () => {
@@ -299,7 +299,7 @@ describe("buildGroups", () => {
   ]);
   test("normalize drops dupes/junk and maps path->location", () => {
     expect(skills.map((s) => s.name)).toEqual(["g1", "l1", "l2"]);
-    expect(skills[0]!.location).toContain(".claude");
+    expect(skills[0]?.location).toContain(".claude");
   });
   test("grouping, counts, percentages", () => {
     const usage = deriveUsage([
@@ -405,8 +405,9 @@ describe("extractSkillList", () => {
     const wrapped = [{ name: "b" }];
     expect(extractSkillList({ data: direct })).toEqual(direct);
     expect(extractSkillList({ data: { data: wrapped } })).toEqual(wrapped);
-    expect(extractSkillList({ data: {} })).toEqual([]);
-    expect(extractSkillList(null)).toEqual([]);
-    expect(extractSkillList(undefined)).toEqual([]);
+    expect(extractSkillList({ data: [] })).toEqual([]);
+    expect(extractSkillList({ data: {} })).toBeUndefined();
+    expect(extractSkillList(null)).toBeUndefined();
+    expect(extractSkillList(undefined)).toBeUndefined();
   });
 });

@@ -42,11 +42,11 @@ function responseData(value: unknown): unknown {
 }
 
 /** The host can return the list in data or data.data. */
-export function extractSkillList(response: unknown): unknown[] {
+export function extractSkillList(response: unknown): unknown[] | undefined {
   const data = responseData(response);
   if (Array.isArray(data)) return data;
   const nested = responseData(data);
-  return Array.isArray(nested) ? nested : [];
+  return Array.isArray(nested) ? nested : undefined;
 }
 
 /** Accepts SDK `SkillV2Info` ({location}) and 2.2.0 store entries ({id, path}). Drops unusable entries. */
@@ -57,18 +57,20 @@ export function normalizeSkills(
   const seen = new Set<string>();
   for (const r of raw ?? []) {
     if (typeof r !== "object" || r === null) continue;
-    const o = r as Record<string, any>;
+    const o = r as Record<string, unknown>;
     const name =
       typeof o.name === "string" && o.name
         ? o.name
         : typeof o.id === "string"
           ? o.id
           : "";
-    if (!name || seen.has(name.toLowerCase())) continue;
-    seen.add(name.toLowerCase());
+    const id = typeof o.id === "string" ? o.id.trim() || undefined : undefined;
+    const key = (id ?? name).toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
     out.push({
       name,
-      id: typeof o.id === "string" ? o.id : undefined,
+      id,
       description:
         typeof o.description === "string" ? o.description : undefined,
       location:
@@ -81,12 +83,18 @@ export function normalizeSkills(
       author:
         authorFrom(r) ??
         frontmatterAuthor(typeof o.content === "string" ? o.content : ""),
+      repository:
+        typeof o.repository === "string"
+          ? o.repository.trim() || undefined
+          : undefined,
     });
   }
   return out;
 }
 
 export interface SkillRow {
+  skill: SkillInfo;
+  label: string;
   name: string;
   author?: string;
   repository?: string;
@@ -112,7 +120,7 @@ const byRow = (a: SkillRow, b: SkillRow) =>
   Number(b.active) - Number(a.active) ||
   Number(b.loaded) - Number(a.loaded) ||
   (a.loaded && b.loaded ? (b.lastUsed ?? 0) - (a.lastUsed ?? 0) : 0) ||
-  a.name.localeCompare(b.name);
+  a.label.localeCompare(b.label);
 
 /** Join the skill catalogue with session usage into Global/Local groups (pure). */
 export function buildGroups(
@@ -128,8 +136,19 @@ export function buildGroups(
     active: 0,
     loadedTokens: 0,
   };
+  const names = new Map<string, number>();
+  const ids = new Set<string>();
+  for (const skill of skills) {
+    const name = skill.name.toLowerCase();
+    names.set(name, (names.get(name) ?? 0) + 1);
+    if (skill.id) ids.add(skill.id.toLowerCase());
+  }
   for (const s of skills) {
-    const byName = usage.get(s.name.toLowerCase());
+    const name = s.name.toLowerCase();
+    const duplicate = names.get(name) !== 1;
+    // An ID match always wins over a different skill's display name.
+    const byName =
+      !s.id || (!duplicate && !ids.has(name)) ? usage.get(name) : undefined;
     const byID = s.id ? usage.get(s.id.toLowerCase()) : undefined;
     const active = Boolean(byName?.active || byID?.active);
     const loaded = Boolean(byName?.loaded || byID?.loaded);
@@ -141,6 +160,8 @@ export function buildGroups(
         : Math.max(nameTime, idTime);
     const scope = classifySkill(s.location, opts.projectDir, opts.homeDir);
     const row: SkillRow = {
+      skill: s,
+      label: duplicate ? `${s.name} (@${s.id ?? s.name})` : s.name,
       name: s.name,
       author: s.author,
       repository: s.repository,

@@ -1,4 +1,4 @@
-type Obj = Record<string, any>;
+type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null;
 
 export interface ModelRefLike {
@@ -17,13 +17,14 @@ export function lastAssistantModel(
     if (!isObj(m)) continue;
     const role = m.role ?? m.type;
     if (role !== "assistant") continue;
-    if (isObj(m.model))
+    const model = isObj(m.model) ? m.model : m;
+    const modelID = model === m ? m.modelID : (model.id ?? model.modelID);
+    if (typeof modelID === "string" && modelID)
       return {
-        providerID: m.model.providerID,
-        modelID: m.model.id ?? m.model.modelID,
+        providerID:
+          typeof model.providerID === "string" ? model.providerID : undefined,
+        modelID,
       };
-    if (m.providerID && m.modelID)
-      return { providerID: m.providerID, modelID: m.modelID };
   }
   return undefined;
 }
@@ -43,8 +44,9 @@ export function contextLimitFor(
       m.providerID !== ref.providerID
     )
       continue;
-    const limit = m.limit?.context;
-    if (typeof limit === "number" && limit > 0) return limit;
+    const limit = isObj(m.limit) ? m.limit.context : undefined;
+    if (typeof limit === "number" && Number.isFinite(limit) && limit > 0)
+      return limit;
   }
   return undefined;
 }

@@ -1,10 +1,216 @@
 import { expect, test } from "bun:test";
 import "@opentui/solid/preload";
 import { testRender } from "@opentui/solid";
+import { createSignal } from "solid-js";
 
 const { default: plugin } = await import(
   process.env.SKILLS_DOCK_TEST_ENTRY ?? "../tui"
 );
+
+// This file also runs against the packed plugin, without access to src/.
+function fixture() {
+  const [directory, move] = createSignal("/one");
+  const [messages, update] = createSignal<unknown[]>([]);
+  const [skills, replace] = createSignal<unknown[]>([
+    {
+      name: "alpha",
+      id: "a",
+      content: "First",
+      author: "Alice",
+      path: "/one/alpha/SKILL.md",
+    },
+    { name: "beta", id: "b", content: "Second skill instructions" },
+    { name: "gamma" },
+  ]);
+  const toasts: string[] = [];
+  const copies: string[] = [];
+  const prompts: unknown[] = [];
+  const details: string[] = [];
+  const color = "#ffffff";
+  let render = () => undefined;
+  const ctx = {
+    theme: {
+      text: {
+        base: color,
+        muted: color,
+        feedback: { success: { base: color }, warning: { base: color } },
+      },
+    },
+    renderer: {
+      height: 20,
+      copyToClipboardOSC52: (s: string) => Boolean(copies.push(s)),
+    },
+    client: {
+      session: {
+        prompt: async (request) => {
+          prompts.push(request);
+        },
+      },
+    },
+    data: {
+      location: { skill: { list: skills } },
+      session: {
+        get: () => ({ location: { directory: directory() } }),
+        message: { list: messages },
+      },
+    },
+    ui: {
+      slot: (claim) => {
+        render = () => claim.render({ sessionID: "session" });
+        return () => {};
+      },
+      router: { current: () => ({ type: "session", sessionID: "session" }) },
+      dialog: {
+        select: async () => undefined,
+        confirm: async (input) => {
+          details.push(input.message);
+          return true;
+        },
+      },
+      toast: { show: (input) => toasts.push(input.message) },
+    },
+  };
+  const dispose = plugin.setup(ctx);
+  async function mount() {
+    const ui = await testRender(() => render(), { width: 26, height: 18 });
+    await ui.renderOnce();
+    return {
+      frame: () => ui.captureCharFrame(),
+      render: () => ui.renderOnce(),
+      click: async (text: string) => {
+        const lines = ui.captureCharFrame().split("\n");
+        const y = lines.findIndex((line) => line.includes(text));
+        expect(y).toBeGreaterThanOrEqual(0);
+        await ui.mockMouse.click(lines[y].indexOf(text), y);
+        await ui.renderOnce();
+      },
+      close: async () => {
+        await ui.dispose();
+        dispose();
+      },
+    };
+  }
+  return {
+    ctx,
+    mount,
+    dispose,
+    move,
+    update,
+    replace,
+    toasts,
+    copies,
+    prompts,
+    details,
+  };
+}
+
+test("failed load offers Retry, recovers, and hides a successful empty catalog", async () => {
+  const f = fixture();
+  f.replace([]);
+  let attempts = 0;
+  f.ctx.data.location.skill.sync = async () => {
+    if (++attempts === 1) throw Error("offline");
+    f.replace([{ name: "recovered" }]);
+  };
+  const ui = await f.mount();
+  try {
+    await ui.click("Retry");
+    expect(attempts).toBe(2);
+    expect(ui.frame()).toContain("recovered");
+    expect(ui.frame()).not.toContain("Retry");
+    f.replace([]);
+    await ui.render();
+    expect(ui.frame().trim()).toBe("");
+  } finally {
+    await ui.close();
+  }
+});
+
+test("late HTTP results never replace a newer project's catalog", async () => {
+  const f = fixture();
+  f.ctx.data.location.skill = undefined;
+  const pending = new Map<string, (value: unknown) => void>();
+  f.ctx.client.skill = {
+    list: ({ location }) =>
+      new Promise((resolve) => pending.set(location.directory, resolve)),
+  };
+  const ui = await f.mount();
+  try {
+    f.move("/two");
+    pending.get("/two")?.({ data: [{ name: "second" }] });
+    await ui.render();
+    expect(ui.frame()).toContain("second");
+    pending.get("/one")?.({ data: [{ name: "first" }] });
+    await ui.render();
+    expect(ui.frame()).toContain("second");
+    expect(ui.frame()).not.toContain("first");
+    f.move("/three");
+    await ui.render();
+    expect(ui.frame()).not.toContain("second");
+  } finally {
+    await ui.close();
+  }
+});
+
+test("collapse stays usable when saving the view fails", async () => {
+  const f = fixture();
+  f.ctx.storage = {
+    store: (_, options) => [
+      options.initial,
+      async () => {
+        throw Error("read only");
+      },
+    ],
+  };
+  const ui = await f.mount();
+  try {
+    await ui.click("Skills");
+    expect(ui.frame()).toContain("▶ Skills");
+    expect(ui.frame()).not.toContain("alpha");
+    expect(f.toasts).toContain("Visibility changed, but could not be saved.");
+    await ui.click("Skills");
+    expect(ui.frame()).toContain("alpha");
+  } finally {
+    await ui.close();
+  }
+});
+
+test("duplicate labels route actions by ID and refresh usage before details", async () => {
+  const f = fixture();
+  const items = [
+    { name: "Review", id: "one", author: "A" },
+    {
+      name: "Review",
+      id: "two",
+      path: "/one/two/SKILL.md",
+      author: "B",
+      description: "Check changes",
+    },
+  ];
+  f.replace(items);
+  let stage = 0;
+  f.ctx.ui.dialog.select = async () => {
+    if (++stage === 1) {
+      f.update([{ type: "skill", skill: "two", time: { created: 1000 } }]);
+      return "details";
+    }
+    return ["copy", "use"][stage - 2];
+  };
+  const ui = await f.mount();
+  try {
+    await ui.click("Review (@two)");
+    expect(f.details[0]).toContain("Status: Used");
+    f.replace(items.toReversed());
+    await ui.render();
+    await ui.click("Review (@two)");
+    expect(f.copies).toEqual(["@two"]);
+    expect(f.prompts).toHaveLength(0);
+    await ui.click("Review (@two)");
+    expect(f.prompts[0]).toMatchObject({ text: "@two" });
+  } finally {
+    await ui.close();
+  }
+});
 
 test("loading stays visible, estimates stay in details, and only Use now sends", async () => {
   let renderSidebar = () => undefined;
@@ -88,7 +294,7 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
       const lines = ui.captureCharFrame().split("\n");
       const y = lines.findIndex((line) => line.includes(text));
       expect(y).toBeGreaterThanOrEqual(0);
-      await ui.mockMouse.click(lines[y]!.indexOf(text), y);
+      await ui.mockMouse.click(lines[y].indexOf(text), y);
       await ui.renderOnce();
     };
     expect(ui.captureCharFrame()).not.toMatch(/tokens|%/);
@@ -241,7 +447,7 @@ test.each([false, true])(
         const lines = ui.captureCharFrame().split("\n");
         const y = lines.findIndex((line) => line.includes(text));
         expect(y).toBeGreaterThanOrEqual(0);
-        await ui.mockMouse.click(lines[y]!.indexOf(text), y);
+        await ui.mockMouse.click(lines[y].indexOf(text), y);
         await ui.renderOnce();
       };
       expect(ui.captureCharFrame()).toContain("Group By: [None] Scope Source");
@@ -262,11 +468,11 @@ test.each([false, true])(
         const secondSaveStarted = new Promise<void>((resolve) => {
           notifySecondGroupingSave = resolve;
         });
-        pendingGroupingSaves[0]!.succeed();
+        pendingGroupingSaves[0].succeed();
         await secondSaveStarted;
         await ui.renderOnce();
         expect(ui.captureCharFrame()).toContain("[Source]");
-        pendingGroupingSaves[1]!.fail();
+        pendingGroupingSaves[1].fail();
         await ui.renderOnce();
         expect(ui.captureCharFrame()).toContain("[Source]");
         expect(saved.grouping?.mode).toBe("scope");
