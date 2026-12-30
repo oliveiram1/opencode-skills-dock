@@ -315,6 +315,25 @@ test("preview scrolls through full instructions and returns without sending", as
   }
 });
 
+test("palette includes folded rows and cancels if the session changes", async () => {
+  const f = fixture();
+  const ui = await f.mount();
+  try {
+    await ui.click("Inactive");
+    expect(ui.frame()).not.toContain("alpha");
+    f.ctx.ui.dialog.select = async (input) => {
+      const result = input.search("alice", input.options);
+      expect(result.map((o) => o.title)).toEqual(["alpha"]);
+      f.ctx.ui.router.current = () => ({ type: "session", sessionID: "other" });
+      return result[0].value;
+    };
+    await f.command().run();
+    expect(f.prompts).toHaveLength(0);
+  } finally {
+    await ui.close();
+  }
+});
+
 test("palette opens without a sidebar and searches a large catalog by metadata", async () => {
   const f = fixture();
   f.replace([
@@ -346,6 +365,32 @@ test("palette opens without a sidebar and searches a large catalog by metadata",
     expect(f.prompts).toHaveLength(0);
   } finally {
     f.dispose();
+  }
+});
+
+test("unavailable actions and clipboard or send failures do not imply success", async () => {
+  const f = fixture();
+  const actions = ["copy", "use"];
+  f.ctx.ui.dialog.select = async ({ options }) => {
+    expect(options.filter((o) => o.disabled).map((o) => o.value)).toEqual([
+      "preview",
+      "path",
+    ]);
+    return actions.shift();
+  };
+  f.ctx.renderer.copyToClipboardOSC52 = () => false;
+  f.ctx.client.session.prompt = async () => {
+    throw Error("offline");
+  };
+  const ui = await f.mount();
+  try {
+    await ui.click("gamma");
+    await ui.click("gamma");
+    expect(f.toasts[0]).toContain("Could not copy");
+    expect(f.toasts[1]).toContain("Could not send");
+    expect(ui.frame()).toContain("0/3 used");
+  } finally {
+    await ui.close();
   }
 });
 

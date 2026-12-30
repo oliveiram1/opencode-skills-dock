@@ -12,7 +12,7 @@ An [OpenCode](https://opencode.ai/) TUI plugin that puts your skills in the sess
 
 ## Install
 
-Requires OpenCode 2.x. Tested with v2.6.1.
+Requires OpenCode 2.x. Tested with v2.7.0.
 
 ```sh
 opencode plugin add opencode-skills-dock

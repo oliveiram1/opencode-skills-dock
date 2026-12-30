@@ -8,7 +8,10 @@ permissions:
   contents: read
 
 jobs:
+  compatibility:
+    uses: ./.github/workflows/host.yml
   stage:
+    needs: compatibility
     runs-on: ubuntu-latest
     environment: production
     permissions:
