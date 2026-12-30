@@ -52,11 +52,9 @@ function lockedRepository(data: unknown, skill: SkillInfo): string | undefined {
   }
 }
 
-/** Share file, lockfile and Git lookups for the lifetime of one catalogue. */
+/** One resolver per catalogue refresh: shared file/Git lookups, no filesystem work during rendering. */
 export function createProvenanceResolver() {
   const files = new Map<string, Promise<string>>();
-  const locks = new Map<string, Promise<unknown>>();
-  const cache = new WeakMap<SkillInfo, Promise<SkillInfo>>();
   const origins = new Map<string, Promise<string | undefined>>();
   const gitRoots = new Map<string, Promise<boolean>>();
   const hasGit = (directory: string) => {
@@ -91,17 +89,7 @@ export function createProvenanceResolver() {
     }
     return result;
   };
-  const lock = (path: string) => {
-    let result = locks.get(path);
-    if (!result) {
-      result = read(path)
-        .then((text) => (text ? JSON.parse(text) : undefined))
-        .catch(() => undefined);
-      locks.set(path, result);
-    }
-    return result;
-  };
-  const resolve = async (skill: SkillInfo): Promise<SkillInfo> => {
+  return async (skill: SkillInfo): Promise<SkillInfo> => {
     if (skill.author || skill.repository || !isAbsolute(skill.location))
       return skill;
     const author = frontmatterAuthor(await read(skill.location));
@@ -117,11 +105,15 @@ export function createProvenanceResolver() {
         )
           repositoryRoot = directory;
         for (const filename of [".skill-lock.json", "skills-lock.json"]) {
-          const repository = lockedRepository(
-            await lock(join(directory, filename)),
-            skill,
-          );
-          if (repository) return { ...skill, repository };
+          try {
+            const repository = lockedRepository(
+              JSON.parse(await read(join(directory, filename))),
+              skill,
+            );
+            if (repository) return { ...skill, repository };
+          } catch {
+            // Absent or malformed installation records do not prevent Git fallback.
+          }
         }
         if (dirname(directory) === directory) break;
       }
@@ -130,14 +122,6 @@ export function createProvenanceResolver() {
       ...skill,
       repository: repositoryRoot ? await origin(repositoryRoot) : undefined,
     };
-  };
-  return (skill: SkillInfo) => {
-    let result = cache.get(skill);
-    if (!result) {
-      result = resolve(skill).catch(() => skill);
-      cache.set(skill, result);
-    }
-    return result;
   };
 }
 

@@ -1,6 +1,13 @@
 import type { Plugin } from "@opencode/plugin/tui";
 import { homedir } from "node:os";
-import { createMemo, createSignal, onCleanup } from "solid-js";
+import { isDeepStrictEqual } from "node:util";
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+} from "solid-js";
 import { contextLimitFor, lastAssistantModel } from "./context";
 import { createProvenanceResolver, resolveCurrentSkills } from "./provenance";
 import {
@@ -19,83 +26,65 @@ function optional<T>(read: () => T) {
   }
 }
 
-function sameSkills(a: SkillInfo[], b: SkillInfo[]) {
-  return (
-    a.length === b.length &&
-    a.every((s, i) => {
-      const other = b[i];
-      return (
-        s.id === other.id &&
-        s.name === other.name &&
-        s.content === other.content &&
-        s.location === other.location &&
-        s.description === other.description &&
-        s.author === other.author &&
-        s.repository === other.repository
-      );
-    })
-  );
-}
-
 export function createCatalogue(ctx: Plugin.Context, sessionID: () => string) {
   const location = () =>
     optional(() => ctx.data.session.get(sessionID()))?.location ?? ctx.location;
   const key = createMemo(() => JSON.stringify(location() ?? null));
-  const [fallback, setFallback] = createSignal<{
-    key: string;
-    items: unknown[];
-  }>();
-  const [failed, setFailed] = createSignal<string>();
-  let revision = 0;
-  let disposed = false;
+  const [fallback, setFallback] = createSignal<unknown[]>();
+  const [failed, setFailed] = createSignal(false);
+  const [attempt, setAttempt] = createSignal(0);
+  let mounted = true;
   onCleanup(() => {
-    disposed = true;
+    mounted = false;
   });
-  const current = () => !disposed;
-  async function refresh() {
-    const request = ++revision;
-    const target = key();
-    const loc = location();
-    const valid = () => current() && revision === request && target === key();
-    setFailed(undefined);
-    try {
-      if (ctx.data.location?.skill?.sync)
-        await ctx.data.location.skill.sync(loc);
-      else if (ctx.client?.skill?.list) {
-        const items = extractSkillList(
+
+  // A move, retry or unmount invalidates outstanding requests, even when
+  // the user returns to the original project before the request finishes.
+  createEffect(
+    on([key, attempt], async () => {
+      let stale = false;
+      onCleanup(() => {
+        stale = true;
+      });
+      const loc = location();
+      setFallback(undefined);
+      setFailed(false);
+      try {
+        if (ctx.data.location?.skill?.sync) {
+          await ctx.data.location.skill.sync(loc);
+          return;
+        }
+        if (!ctx.client?.skill?.list) return;
+        const list = extractSkillList(
           await ctx.client.skill.list({ location: loc }),
         );
-        if (!items) throw new Error("Invalid skill list");
-        if (valid()) setFallback({ key: target, items });
+        if (!list) throw new Error("Invalid skill list");
+        if (!stale) setFallback(list);
+      } catch {
+        if (!stale) setFailed(true);
       }
-    } catch {
-      if (valid()) setFailed(target);
-    }
-  }
+    }),
+  );
   const items = createMemo(
-    () => {
-      const cached = fallback();
-      return normalizeSkills(
-        optional(() => ctx.data.location.skill.list(location())) ??
-          (cached?.key === key() ? cached.items : undefined),
-      );
-    },
+    () =>
+      normalizeSkills(
+        optional(() => ctx.data.location.skill.list(location())) ?? fallback(),
+      ),
     [],
-    { equals: sameSkills },
+    { equals: isDeepStrictEqual },
   );
   const sources = createMemo(() => {
     const catalogue = items();
-    const resolve = createProvenanceResolver();
     const [resolved, setResolved] = createSignal<SkillInfo[]>();
     let pending: Promise<void> | undefined;
     const all = () =>
       (pending ??= resolveCurrentSkills(
         catalogue,
-        resolve,
-        (original) => current() && original === items(),
+        createProvenanceResolver(),
+        (original) => mounted && original === items(),
         setResolved,
       ));
-    return { resolve, all, skills: () => resolved() ?? catalogue };
+    return { all, skills: () => resolved() ?? catalogue };
   });
   const messages = createMemo(
     () => optional(() => ctx.data.session.message.list(sessionID())) ?? [],
@@ -116,16 +105,13 @@ export function createCatalogue(ctx: Plugin.Context, sessionID: () => string) {
   );
   const rows = createMemo(() => [...groups().local, ...groups().global]);
   return {
-    sessionID,
     key,
-    refresh,
-    current,
-    failed: () => failed() === key(),
+    retry: () => setAttempt((n) => n + 1),
+    current: () => mounted,
+    failed,
     sources,
     groups,
     rows,
     limit,
   };
 }
-
-export type Catalogue = ReturnType<typeof createCatalogue>;
