@@ -175,6 +175,45 @@ test("collapse stays usable when saving the view fails", async () => {
   }
 });
 
+test("compact mode retains counts, ordering and settings at 26 columns", async () => {
+  const f = fixture();
+  const saved = { view: { open: true }, grouping: { mode: "none" } };
+  f.ctx.storage = {
+    store: (key) => [saved[key], async (change) => change(saved[key])],
+  };
+  const choices = ["layout", "name", "layout"];
+  f.ctx.ui.dialog.select = async () => choices.shift();
+  const ui = await f.mount();
+  try {
+    expect(ui.frame()).toContain("Group: [None] Scope Source");
+    expect(ui.frame()).toContain("Sort: [Recent] Name Size");
+    await ui.click("Size");
+    expect(ui.frame().indexOf("beta")).toBeLessThan(
+      ui.frame().indexOf("alpha"),
+    );
+    expect(ui.frame().indexOf("alpha")).toBeLessThan(
+      ui.frame().indexOf("gamma"),
+    );
+    await ui.click("···");
+    expect(saved.view.compact).toBe(true);
+    expect(ui.frame()).not.toMatch(/Group:|Sort:/);
+    await ui.click("···");
+    expect(saved.grouping.sort).toBe("name");
+    expect(ui.frame().indexOf("alpha")).toBeLessThan(
+      ui.frame().indexOf("beta"),
+    );
+    await ui.click("Inactive");
+    f.update([{ type: "skill", skill: "a" }]);
+    await ui.render();
+    expect(ui.frame()).toContain("1/3 used");
+    expect(ui.frame()).toContain("Inactive (2) ▸");
+    await ui.click("···");
+    expect(ui.frame()).toContain("Sort: Recent [Name] Size");
+  } finally {
+    await ui.close();
+  }
+});
+
 test("duplicate labels route actions by ID and refresh usage before details", async () => {
   const f = fixture();
   const items = [
@@ -450,13 +489,13 @@ test.each([false, true])(
         await ui.mockMouse.click(lines[y].indexOf(text), y);
         await ui.renderOnce();
       };
-      expect(ui.captureCharFrame()).toContain("Group By: [None] Scope Source");
-      expect(ui.captureCharFrame()).toContain("Inactive ▾");
+      expect(ui.captureCharFrame()).toContain("Group: [None] Scope Source");
+      expect(ui.captureCharFrame()).toContain("Inactive (2) ▾");
       expect(ui.captureCharFrame()).toMatch(/^• local-skill/m);
       expect(ui.captureCharFrame().indexOf("local-skill")).toBeLessThan(
-        ui.captureCharFrame().indexOf("Inactive ▾"),
+        ui.captureCharFrame().indexOf("Inactive (2) ▾"),
       );
-      expect(ui.captureCharFrame().indexOf("Inactive ▾")).toBeLessThan(
+      expect(ui.captureCharFrame().indexOf("Inactive (2) ▾")).toBeLessThan(
         ui.captureCharFrame().indexOf("global-skill"),
       );
       if (withStorage) {
@@ -481,7 +520,7 @@ test.each([false, true])(
       }
       await clickText("Scope");
       expect(ui.captureCharFrame()).toContain("[Scope]");
-      expect(ui.captureCharFrame()).not.toContain("Inactive ▾");
+      expect(ui.captureCharFrame()).not.toContain("Inactive (");
       expect(ui.captureCharFrame()).toContain("Local (1)");
       await clickText("Source");
       expect(ui.captureCharFrame()).toContain("Alice (1)");
@@ -496,7 +535,7 @@ test.each([false, true])(
       expect(ui.captureCharFrame()).not.toContain("local-skill");
       ui.resize(26, 20);
       await ui.renderOnce();
-      expect(ui.captureCharFrame()).toContain("[Source]");
+      expect(ui.captureCharFrame()).toContain("Group: None Scope [Source]");
       expect(ui.captureCharFrame()).toContain("Unknown source (1)");
       const longHeading = ui
         .captureCharFrame()
@@ -511,8 +550,8 @@ test.each([false, true])(
       expect(ui.captureCharFrame()).not.toContain("Alice (1)");
       expect(ui.captureCharFrame()).not.toContain("Unknown source (1)");
       expect(ui.captureCharFrame()).toMatch(/^• local-skill/m);
-      await clickText("Inactive ▾");
-      expect(ui.captureCharFrame()).toContain("Inactive ▸");
+      await clickText("Inactive (2) ▾");
+      expect(ui.captureCharFrame()).toContain("Inactive (2) ▸");
       expect(ui.captureCharFrame()).toContain("local-skill");
       expect(ui.captureCharFrame()).not.toContain("global-skill");
       expect(ui.captureCharFrame()).not.toContain("unknown-skill");

@@ -17,6 +17,7 @@ import {
   GROUPING_MODES,
   isInactive,
   type SkillRow,
+  SORT_MODES,
 } from "./skills";
 
 function LoadingSpinner() {
@@ -110,7 +111,7 @@ function Modes<T extends string>(props: {
 function GroupHeading(props: {
   ctx: Plugin.Context;
   title: string;
-  count?: number;
+  count: number;
   open: boolean;
   toggle: () => void;
 }) {
@@ -126,8 +127,7 @@ function GroupHeading(props: {
         <i>{props.title}</i>
       </text>
       <text flexShrink={0} fg={props.ctx.theme.text.muted}>
-        {props.count ? `(${props.count}) ` : ""}
-        {props.open ? "▾" : "▸"}
+        ({props.count}) {props.open ? "▾" : "▸"}
       </text>
     </box>
   );
@@ -152,19 +152,46 @@ export function SkillsSection(props: SidebarProps) {
   createEffect(() => {
     if (prefs.mode() === "author") void catalogue.sources().all();
   });
-  const visible = createMemo(() => displayGroups(groups(), prefs.mode()));
+  const visible = createMemo(() =>
+    displayGroups(groups(), prefs.mode(), { sort: prefs.sort() }),
+  );
   const flat = createMemo(() => visible()[0]?.rows ?? []);
   const inactive = createMemo(() => flat().filter(isInactive));
   const collapsible = () => groups().total > 2;
   const expanded = () => !collapsible() || prefs.open();
   const summary = () => {
     const g = groups();
+    if (expanded()) return `${g.loaded}/${g.total} used`;
     const count = g.loaded ? `${g.loaded} used` : `${g.total} available`;
     return g.active ? `${count}, ${g.active} loading` : count;
   };
   const renderRow = (row: () => SkillRow) => (
     <Row ctx={ctx} catalogue={catalogue} row={row()} />
   );
+  async function settings() {
+    const action = await ctx.ui.dialog.select({
+      title: "Skills sidebar",
+      options: [
+        {
+          title: prefs.compact() ? "Show grouping and sorting" : "Compact mode",
+          value: "layout",
+        },
+        ...GROUPING_MODES.map((mode) => ({
+          title: `Group: ${mode.title}`,
+          value: mode.value,
+        })),
+        ...SORT_MODES.map((mode) => ({
+          title: `Sort: ${mode.title}`,
+          value: mode.value,
+        })),
+      ],
+    });
+    if (action === "layout") prefs.setCompact(!prefs.compact());
+    const mode = GROUPING_MODES.find((m) => m.value === action);
+    if (mode) prefs.setMode(mode.value);
+    const sort = SORT_MODES.find((m) => m.value === action);
+    if (sort) prefs.setSort(sort.value);
+  }
   return (
     <Show when={groups().total || catalogue.failed()}>
       <box>
@@ -183,7 +210,7 @@ export function SkillsSection(props: SidebarProps) {
             <text flexShrink={0} fg={ctx.theme.text.base}>
               <b>Skills</b>
             </text>
-            <Show when={!expanded()}>
+            <Show when={groups().total > 0}>
               <text
                 wrapMode="none"
                 truncate
@@ -195,6 +222,15 @@ export function SkillsSection(props: SidebarProps) {
               </text>
             </Show>
           </box>
+          <Show when={expanded() && groups().total > 0}>
+            <text
+              fg={ctx.theme.text.muted}
+              flexShrink={0}
+              onMouseUp={() => void settings()}
+            >
+              [···]
+            </text>
+          </Show>
         </box>
         <Show when={catalogue.failed()}>
           <text
@@ -205,13 +241,22 @@ export function SkillsSection(props: SidebarProps) {
           </text>
         </Show>
         <Show when={expanded() && groups().total > 0}>
-          <Modes
-            ctx={ctx}
-            title="Group By"
-            options={GROUPING_MODES}
-            value={prefs.mode()}
-            select={prefs.setMode}
-          />
+          <Show when={!prefs.compact()}>
+            <Modes
+              ctx={ctx}
+              title="Group"
+              options={GROUPING_MODES}
+              value={prefs.mode()}
+              select={prefs.setMode}
+            />
+            <Modes
+              ctx={ctx}
+              title="Sort"
+              options={SORT_MODES}
+              value={prefs.sort()}
+              select={prefs.setSort}
+            />
+          </Show>
           <Show
             when={prefs.mode() === "none"}
             fallback={
@@ -240,6 +285,7 @@ export function SkillsSection(props: SidebarProps) {
               <GroupHeading
                 ctx={ctx}
                 title="Inactive"
+                count={inactive().length}
                 open={!prefs.hideInactive()}
                 toggle={() => prefs.setHideInactive(!prefs.hideInactive())}
               />

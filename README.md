@@ -28,13 +28,15 @@ For local development, use the packaged install below.
 
 ## Use the skills sidebar
 
-Open a session in OpenCode and find **Skills** in the sidebar. The section appears when skills are available. If the list fails to load, select **Retry**.
+The **Skills** sidebar shows how many available skills you have used. If the list fails to load, select **Retry**. An empty list hides the section.
 
-- Select **None**, **Scope**, or **Source** next to **Group By**. **Source** groups skills by author, then falls back to the repository or **Unknown source**.
-- Select a skill to send a request immediately with **Use now**, copy its `@` mention, or view its details. To add a skill to a draft, type `@` in the prompt.
-- Expand or collapse the skills section and its groups. In the ungrouped view, **Inactive** hides or shows skills that are neither used nor loading.
+- **Group** by **Scope** or **Source**, or choose **None**. Source uses the author, then the repository, then **Unknown source**.
+- **Sort** by **Recent** for loading skills first, followed by most recently used skills. **Name** sorts alphabetically. **Size** puts the largest estimated instructions first and unknown sizes last. In the ungrouped view, **Inactive** keeps unused skills in a separate collapsible list with a count.
+- Select **[···]** in the header to turn on **Compact mode**. This hides the Group and Sort rows. Use the same menu to change either setting or restore the rows.
 - **Loading** and a spinner indicate a pending request. They disappear when the request finishes.
 - **Used** skills appear in bold after a successful load. Failed requests leave this status unchanged. Successful session compaction clears it.
+
+- Select a skill to send a request immediately with **Use now**, copy its `@` mention, or view its details. To add a skill to a draft, type `@` in the prompt.
 
 **View details** shows the estimated size of the selected skill and the combined size of used skills, counting each once. Estimates use instruction length and show **unknown** when content is missing. The percentage compares the estimate with the model's context limit when available. Actual context usage may differ.
 
