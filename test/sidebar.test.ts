@@ -1,17 +1,75 @@
 import { expect, test } from "bun:test";
 import "@opentui/solid/preload";
 import { testRender } from "@opentui/solid";
+import { createSignal } from "solid-js";
 
 const { default: plugin } = await import(
   process.env.SKILLS_DOCK_TEST_ENTRY ?? "../tui"
 );
+
+test("Retry recovers and a late response cannot replace a newer catalog", async () => {
+  const [directory, move] = createSignal("/one");
+  const previous = Promise.withResolvers<unknown>();
+  const responses = [
+    { error: "offline" },
+    { data: [{ name: "recovered" }] },
+    previous.promise,
+    { data: [] },
+    { data: [] },
+  ];
+  let renderSidebar = () => undefined;
+  const color = "#ffffff";
+  const dispose = plugin.setup({
+    theme: {
+      text: {
+        base: color,
+        muted: color,
+        feedback: { warning: { base: color } },
+      },
+    },
+    data: {
+      session: { get: () => ({ location: { directory: directory() } }) },
+    },
+    client: { skill: { list: () => responses.shift() } },
+    ui: {
+      slot: ({ render }) => {
+        renderSidebar = () => render({ sessionID: "test" });
+        return () => {};
+      },
+    },
+  });
+  const ui = await testRender(renderSidebar, { width: 32, height: 12 });
+  try {
+    await ui.renderOnce();
+    const lines = ui.captureCharFrame().split("\n");
+    const y = lines.findIndex((line) => line.includes("Retry"));
+    expect(y).toBeGreaterThanOrEqual(0);
+    await ui.mockMouse.click(lines[y].indexOf("Retry"), y);
+    await ui.renderOnce();
+    expect(ui.captureCharFrame()).toContain("recovered");
+    expect(ui.captureCharFrame()).not.toContain("Retry");
+    move("/two");
+    move("/one");
+    move("/two");
+    await ui.renderOnce();
+    expect(responses).toHaveLength(0);
+    previous.resolve({ data: [{ name: "stale" }] });
+    await ui.renderOnce();
+    expect(ui.captureCharFrame().trim()).toBe("");
+  } finally {
+    await ui.dispose();
+    dispose();
+  }
+});
 
 test("loading stays visible, estimates stay in details, and only Use now sends", async () => {
   let renderSidebar = () => undefined;
   const prompts: unknown[] = [];
   const copies: string[] = [];
   const details: string[] = [];
-  const actions = ["details", "details", "copy", "use"];
+  const actions = ["details", "details", "copy", "use", "details"];
+  const [status, setStatus] = createSignal("pending");
+  let finishDuringSelection = false;
   const color = "#ffffff";
   const dispose = plugin.setup({
     theme: {
@@ -34,6 +92,7 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
       location: {
         skill: {
           list: () => [
+            { name: "review", id: "other" },
             { name: "review", id: "review-id", content: "abcdefgh" },
             { name: "debug" },
             { name: "unused" },
@@ -52,7 +111,7 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
                 {
                   type: "tool",
                   tool: "skill",
-                  state: { status: "pending", input: { name: "debug" } },
+                  state: { status: status(), input: { name: "debug" } },
                 },
               ],
             },
@@ -69,6 +128,7 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
       dialog: {
         select: async ({ options }) => {
           const action = actions.shift();
+          if (finishDuringSelection) setStatus("completed");
           return options.find(
             (option: { value: string }) => option.value === action,
           )?.value;
@@ -92,22 +152,23 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
       await ui.renderOnce();
     };
     expect(ui.captureCharFrame()).not.toMatch(/tokens|%/);
+    expect(ui.captureCharFrame()).toContain("review (@other)");
     await click("Inactive");
     expect(ui.captureCharFrame()).toMatch(/debug\s+Loading/);
     expect(ui.captureCharFrame()).not.toContain("unused");
     await click("debug");
     expect(details[0]).toContain("Status: Loading");
     expect(details[0]).toContain("Estimated size: unknown");
-    await click("review");
+    await click("review (@review-id)");
     expect(details[1]).toContain("Status: Used");
     expect(details[1]).toContain("Estimated size: 2 tokens ~2.0%");
     expect(details[1]).toContain(
       "Estimated size of all used skills: 2 tokens ~2.0%",
     );
-    await click("review");
+    await click("review (@review-id)");
     expect(copies).toEqual(["@review-id"]);
     expect(prompts).toEqual([]);
-    await click("review");
+    await click("review (@review-id)");
     expect(prompts).toEqual([
       {
         sessionID: "test",
@@ -123,6 +184,10 @@ test("loading stays visible, estimates stay in details, and only Use now sends",
     await click("Skills");
     expect(ui.captureCharFrame()).toContain("1 used, 1 loading");
     expect(ui.captureCharFrame()).not.toMatch(/tokens|%/);
+    await click("Skills");
+    finishDuringSelection = true;
+    await click("debug");
+    expect(details[2]).toContain("Status: Used");
   } finally {
     await ui.dispose();
     dispose();
@@ -162,6 +227,8 @@ test.each([false, true])(
               return [
                 state,
                 (update) => {
+                  if (key === "view")
+                    return Promise.reject(new Error("Read only"));
                   if (key === "grouping" && delayGroupingWrites) {
                     return new Promise<void>((resolve, reject) => {
                       pendingGroupingSaves.push({
@@ -271,6 +338,11 @@ test.each([false, true])(
         expect(ui.captureCharFrame()).toContain("[Source]");
         expect(saved.grouping?.mode).toBe("scope");
         expect(toasts).toEqual(["Grouping changed, but could not be saved."]);
+        await clickText("Skills");
+        expect(ui.captureCharFrame()).toContain("▶ Skills");
+        expect(toasts.at(-1)).toContain("Visibility changed");
+        await clickText("Skills");
+        expect(ui.captureCharFrame()).toContain("[Source]");
         delayGroupingWrites = false;
       }
       await clickText("Scope");

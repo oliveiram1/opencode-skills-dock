@@ -28,7 +28,7 @@ For local development, use the packaged install below.
 
 ## Use the skills sidebar
 
-Open a session in OpenCode and find **Skills** in the sidebar. The section appears when skills are available.
+Open a session in OpenCode and find **Skills** in the sidebar. The section appears when skills are available. If the list fails to load, select **Retry**.
 
 - Select **None**, **Scope**, or **Source** next to **Group By**. **Source** groups skills by author, then falls back to the repository or **Unknown source**.
 - Select a skill to send a request immediately with **Use now**, copy its `@` mention, or view its details. To add a skill to a draft, type `@` in the prompt.

@@ -90,7 +90,8 @@ export function createProvenanceResolver() {
     return result;
   };
   return async (skill: SkillInfo): Promise<SkillInfo> => {
-    if (skill.author || !isAbsolute(skill.location)) return skill;
+    if (skill.author || skill.repository || !isAbsolute(skill.location))
+      return skill;
     const author = frontmatterAuthor(await read(skill.location));
     if (author) return { ...skill, author };
     const resolved = await realpath(skill.location).catch(() => skill.location);
@@ -130,6 +131,10 @@ export async function resolveCurrentSkills(
   isCurrent: (items: readonly SkillInfo[]) => boolean,
   publish: (skills: SkillInfo[]) => void,
 ): Promise<void> {
-  const skills = await Promise.all(items.map(resolve));
+  const skills: SkillInfo[] = [];
+  for (let i = 0; i < items.length; i += 8) {
+    if (!isCurrent(items)) return;
+    skills.push(...(await Promise.all(items.slice(i, i + 8).map(resolve))));
+  }
   if (isCurrent(items)) publish(skills);
 }

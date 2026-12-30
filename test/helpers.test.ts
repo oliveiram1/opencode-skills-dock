@@ -301,6 +301,23 @@ describe("buildGroups", () => {
     expect(skills.map((s) => s.name)).toEqual(["g1", "l1", "l2"]);
     expect(skills[0]!.location).toContain(".claude");
   });
+  test("duplicate names count only the matching ID in either order", () => {
+    const rows = [
+      { name: "Review", id: "one", content: "abcd" },
+      { name: "review", id: "two", content: "abcdefgh" },
+    ];
+    const usage = deriveUsage([
+      { type: "skill", skill: "two" },
+      { type: "skill", skill: "Review" },
+    ]);
+    for (const input of [rows, rows.toReversed()]) {
+      const result = buildGroups(normalizeSkills(input), usage, {
+        projectDir: PROJECT,
+        homeDir: HOME,
+      });
+      expect(result).toMatchObject({ total: 2, loaded: 1, loadedTokens: 2 });
+    }
+  });
   test("grouping, counts, percentages", () => {
     const usage = deriveUsage([
       {
@@ -405,8 +422,9 @@ describe("extractSkillList", () => {
     const wrapped = [{ name: "b" }];
     expect(extractSkillList({ data: direct })).toEqual(direct);
     expect(extractSkillList({ data: { data: wrapped } })).toEqual(wrapped);
-    expect(extractSkillList({ data: {} })).toEqual([]);
-    expect(extractSkillList(null)).toEqual([]);
-    expect(extractSkillList(undefined)).toEqual([]);
+    expect(extractSkillList({ data: [] })).toEqual([]);
+    expect(extractSkillList({ data: {} })).toBeUndefined();
+    expect(extractSkillList(null)).toBeUndefined();
+    expect(extractSkillList(undefined)).toBeUndefined();
   });
 });
