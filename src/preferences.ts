@@ -1,6 +1,11 @@
 import type { Plugin } from "@opencode/plugin/tui";
 import { createSignal } from "solid-js";
-import { parseGroupingMode, type GroupingMode } from "./skills";
+import {
+  parseGroupingMode,
+  SORT_MODES,
+  type GroupingMode,
+  type SortMode,
+} from "./skills";
 
 // Writes to one store run in order. Each field keeps its latest local value
 // until that particular write succeeds, including when storage is unavailable.
@@ -48,17 +53,24 @@ function preferences<T extends object>(
 }
 
 export function createPreferences(ctx: Plugin.Context) {
-  const view = preferences(ctx, "view", { open: true });
+  const view = preferences(ctx, "view", { open: true, compact: false });
   const grouping = preferences(ctx, "grouping", {
     mode: "none",
     hideInactive: false,
+    sort: "recent",
   });
   return {
     open: () => view.read("open") !== false,
+    compact: () => view.read("compact") === true,
     mode: () => parseGroupingMode(grouping.read("mode")),
+    sort: () =>
+      SORT_MODES.find((option) => option.value === grouping.read("sort"))
+        ?.value ?? "recent",
     hideInactive: () => grouping.read("hideInactive") === true,
     setOpen: (v: boolean) => view.write("open", v, "Visibility"),
+    setCompact: (v: boolean) => view.write("compact", v, "Layout"),
     setMode: (v: GroupingMode) => grouping.write("mode", v, "Grouping"),
+    setSort: (v: SortMode) => grouping.write("sort", v, "Sort order"),
     setHideInactive: (v: boolean) =>
       grouping.write("hideInactive", v, "Filter"),
   };

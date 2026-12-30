@@ -187,4 +187,26 @@ describe("sidebar grouping", () => {
       expect(result.global[0].skill.id).toBe("global-review");
     }
   });
+
+  test("name and size sort within each group without mutating Recent", () => {
+    const catalog = normalizeSkills([
+      { name: "charlie", author: "A", content: "short" },
+      { name: "alpha", author: "A" },
+      { name: "bravo", author: "A", content: "much longer text" },
+    ]);
+    const data = buildGroups(
+      catalog,
+      deriveUsage([{ type: "skill", skill: "charlie" }]),
+      { projectDir: "", homeDir: "" },
+    );
+    for (const mode of GROUPING_MODES) {
+      const names = (sort: "recent" | "name" | "size") =>
+        displayGroups(data, mode.value, { sort })[0].rows.map(
+          (row) => row.name,
+        );
+      expect(names("name")).toEqual(["alpha", "bravo", "charlie"]);
+      expect(names("size")).toEqual(["bravo", "charlie", "alpha"]);
+      expect(names("recent")).toEqual(["charlie", "alpha", "bravo"]);
+    }
+  });
 });

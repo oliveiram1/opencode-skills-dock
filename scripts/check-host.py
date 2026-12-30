@@ -17,7 +17,7 @@ from pathlib import Path
 
 def wait_for_sidebar(master):
     # A skill name alone could appear in a discovery log or an error message.
-    markers = (b"Group By:", b"dock-fixture")
+    markers = (b"Group:", b"Sort:", b"dock-fixture")
     output = bytearray()
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
@@ -34,7 +34,7 @@ def wait_for_sidebar(master):
             break
         output.extend(chunk)
         if all(marker in output for marker in markers):
-            print("PASS: Skills Dock rendered Group By: and dock-fixture")
+            print("PASS: Skills Dock rendered Group:, Sort: and dock-fixture")
             return
     missing = [marker.decode() for marker in markers if marker not in output]
     raise RuntimeError(f"Missing sidebar output: {missing}. Last bytes: {output[-500:]!r}")

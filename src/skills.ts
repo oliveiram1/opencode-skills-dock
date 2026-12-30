@@ -202,6 +202,24 @@ export const GROUPING_MODES = [
 
 export type GroupingMode = (typeof GROUPING_MODES)[number]["value"];
 
+export const SORT_MODES = [
+  { value: "recent", title: "Recent" },
+  { value: "name", title: "Name" },
+  { value: "size", title: "Size" },
+] as const;
+export type SortMode = (typeof SORT_MODES)[number]["value"];
+
+function compareRows(mode: SortMode = "recent") {
+  if (mode === "recent") return byRow;
+  return (a: SkillRow, b: SkillRow) => {
+    const size =
+      mode === "size"
+        ? estimateTokens(b.skill.content) - estimateTokens(a.skill.content)
+        : 0;
+    return size || a.label.localeCompare(b.label);
+  };
+}
+
 export function parseGroupingMode(value: unknown): GroupingMode {
   return GROUPING_MODES.find((mode) => mode.value === value)?.value ?? "none";
 }
@@ -220,19 +238,28 @@ export function isInactive(row: SkillRow) {
 export function displayGroups(
   groups: SkillGroups,
   mode: GroupingMode,
-  options: { hideInactive?: boolean } = {},
+  options: { hideInactive?: boolean; sort?: SortMode } = {},
 ): DisplayGroup[] {
+  const compare = compareRows(options.sort);
   if (mode === "scope")
     return [
-      { key: "scope:local", title: "Local", rows: groups.local },
-      { key: "scope:global", title: "Global", rows: groups.global },
+      {
+        key: "scope:local",
+        title: "Local",
+        rows: [...groups.local].sort(compare),
+      },
+      {
+        key: "scope:global",
+        title: "Global",
+        rows: [...groups.global].sort(compare),
+      },
     ].filter((group) => group.rows.length > 0);
 
   const rows = [...groups.local, ...groups.global]
     .filter(
       (row) => mode !== "none" || !options.hideInactive || !isInactive(row),
     )
-    .sort(byRow);
+    .sort(compare);
   if (mode === "none")
     return rows.length ? [{ key: "none", title: "", rows }] : [];
   const authors = new Map<string, DisplayGroup>();
